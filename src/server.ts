@@ -115,21 +115,23 @@ function makeImportLoop(
 ): Effect.Effect<void> {
   return Effect.gen(function* () {
     const mtimeRef = yield* Ref.make(new Map<string, number>())
+    const hasRunRef = yield* Ref.make(false)
 
     const tick = Effect.gen(function* () {
       const prev = yield* Ref.get(mtimeRef)
       const current = collectMtimes(wowPath)
 
-      const isFirst = prev.size === 0
+      const hasRun = yield* Ref.get(hasRunRef)
       const changed = [...current.entries()].some(([p, t]) => prev.get(p) !== t)
 
-      if (isFirst || changed) {
+      if (!hasRun || changed) {
         yield* Effect.log('Import: changes detected, running')
         const result = runImport(wowPath, db)
         yield* Effect.log(
           `Import: done — ${result.totalChars} chars / ${result.accountCount} accounts`,
         )
         yield* Ref.set(mtimeRef, current)
+        yield* Ref.set(hasRunRef, true)
       } else {
         yield* Effect.log('Import: no changes')
       }
