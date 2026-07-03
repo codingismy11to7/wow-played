@@ -128,7 +128,7 @@ function makeImportLoop(
         yield* Ref.set(mtimeRef, current)
         yield* Ref.set(hasRunRef, true)
       } else {
-        yield* Effect.log('Import: no changes')
+        yield* Effect.logTrace('Import: no changes')
       }
     }).pipe(
       Effect.catchAllCause(cause => Effect.logError('Import tick failed', cause)),
