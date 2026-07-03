@@ -3,7 +3,7 @@ import Database from 'better-sqlite3'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { parseLua, sliceTopLevelTable, initDb, runImport } from './importer.ts'
+import { parseLua, sliceTopLevelTable, initDb, runImport } from './importer.js'
 
 describe('parseLua', () => {
   it('parses a character entry', () => {

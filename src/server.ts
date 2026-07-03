@@ -18,7 +18,7 @@ import Database from 'better-sqlite3'
 import { statSync } from 'fs'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
-import { findAccounts, initDb, runImport } from './importer.ts'
+import { findAccounts, initDb, runImport } from './importer.js'
 
 const PROJECT_ROOT = join(import.meta.dirname, '..')
 const DB_PATH = join(PROJECT_ROOT, 'data', 'played.db')
