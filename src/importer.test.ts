@@ -87,6 +87,31 @@ describe('runImport', () => {
     expect(rows[0].time_played).toBe(86400)
   })
 
+  it('recovers from a previous crashed run that left shadow tables behind', () => {
+    const wowPath = mkdtempSync(join(tmpdir(), 'wow-'))
+    const accountDir = join(wowPath, 'WTF', 'Account', 'TESTACCT', 'SavedVariables')
+    mkdirSync(accountDir, { recursive: true })
+    writeFileSync(
+      join(accountDir, 'AccountPlayed.lua'),
+      `AccountPlayed = {\n["Stormrage-Arthas"] = { ["time"] = 500, ["class"] = "DEATHKNIGHT" },\n}`,
+    )
+
+    const db = new Database(':memory:')
+    initDb(db)
+
+    // Simulate stale shadow tables left from a previous crashed run
+    db.exec(`
+      CREATE TABLE characters_new (id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL, server TEXT NOT NULL, name TEXT NOT NULL, class TEXT NOT NULL, time_played INTEGER NOT NULL, level INTEGER);
+      CREATE TABLE imports_new (id INTEGER PRIMARY KEY AUTOINCREMENT, source_path TEXT NOT NULL, imported_at TEXT NOT NULL, character_count INTEGER NOT NULL);
+    `)
+
+    // Should not throw even though shadow tables already exist
+    expect(() => runImport(wowPath, db)).not.toThrow()
+
+    const rows = db.prepare('SELECT name FROM characters').all() as { name: string }[]
+    expect(rows[0].name).toBe('Arthas')
+  })
+
   it('replaces all characters on second import (atomic swap)', () => {
     const wowPath = mkdtempSync(join(tmpdir(), 'wow-'))
     const accountDir = join(wowPath, 'WTF', 'Account', 'TESTACCT', 'SavedVariables')

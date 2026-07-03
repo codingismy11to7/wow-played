@@ -49,37 +49,32 @@ const Import = Schema.Struct({
   character_count: Schema.Number,
 })
 
-const readDb = new Database(DB_PATH, { readonly: true })
-
-const router = HttpRouter.empty.pipe(
-  HttpRouter.get(
-    '/',
-    HttpServerResponse.file(join(PUBLIC_DIR, 'index.html')),
-  ),
-  HttpRouter.get(
-    '/api/characters',
-    Effect.gen(function* () {
-      const rows = readDb.prepare('SELECT * FROM characters ORDER BY time_played DESC').all()
-      const characters = Schema.decodeUnknownSync(Schema.Array(Character))(rows)
-      return yield* HttpServerResponse.json(characters)
-    }),
-  ),
-  HttpRouter.get(
-    '/api/imports',
-    Effect.gen(function* () {
-      const rows = readDb.prepare('SELECT * FROM imports ORDER BY imported_at DESC').all()
-      const imports = Schema.decodeUnknownSync(Schema.Array(Import))(rows)
-      return yield* HttpServerResponse.json(imports)
-    }),
-  ),
-)
-
-const app = router.pipe(
-  HttpServer.serve(HttpMiddleware.logger),
-  HttpServer.withLogAddress,
-)
-
 const ServerLive = NodeHttpServer.layer(createServer, { port: PORT })
+
+function makeRouter(readDb: Database.Database) {
+  return HttpRouter.empty.pipe(
+    HttpRouter.get(
+      '/',
+      HttpServerResponse.file(join(PUBLIC_DIR, 'index.html')),
+    ),
+    HttpRouter.get(
+      '/api/characters',
+      Effect.gen(function* () {
+        const rows = readDb.prepare('SELECT * FROM characters ORDER BY time_played DESC').all()
+        const characters = Schema.decodeUnknownSync(Schema.Array(Character))(rows)
+        return yield* HttpServerResponse.json(characters)
+      }),
+    ),
+    HttpRouter.get(
+      '/api/imports',
+      Effect.gen(function* () {
+        const rows = readDb.prepare('SELECT * FROM imports ORDER BY imported_at DESC').all()
+        const imports = Schema.decodeUnknownSync(Schema.Array(Import))(rows)
+        return yield* HttpServerResponse.json(imports)
+      }),
+    ),
+  )
+}
 
 // Returns Map<filePath, mtimeMs> for all watchable files under wowPath.
 // Returns an empty map (not an error) if wowPath is inaccessible.
@@ -151,6 +146,13 @@ const program = Effect.gen(function* () {
 
   const writeDb = new Database(DB_PATH)
   initDb(writeDb)
+
+  const readDb = new Database(DB_PATH, { readonly: true })
+  const router = makeRouter(readDb)
+  const app = router.pipe(
+    HttpServer.serve(HttpMiddleware.logger),
+    HttpServer.withLogAddress,
+  )
 
   yield* Effect.forkDaemon(makeImportLoop(writeDb, wowPath, intervalSeconds))
   yield* Layer.launch(Layer.provide(app, ServerLive))

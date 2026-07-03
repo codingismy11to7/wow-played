@@ -143,6 +143,7 @@ export function runImport(
   wowPath: string,
   db: Database.Database,
 ): { totalChars: number; accountCount: number } {
+  db.exec('DROP TABLE IF EXISTS characters_new; DROP TABLE IF EXISTS imports_new;')
   const accounts = findAccounts(wowPath)
 
   db.exec(`
