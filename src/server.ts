@@ -3,17 +3,34 @@ import {
   HttpRouter,
   HttpServer,
   HttpServerResponse,
-} from "@effect/platform"
-import { NodeHttpServer, NodeRuntime } from "@effect/platform-node"
-import { Effect, Layer, Schema } from "effect"
-import Database from "better-sqlite3"
-import { createServer } from "node:http"
-import { join } from "node:path"
+} from '@effect/platform'
+import { NodeHttpServer, NodeRuntime } from '@effect/platform-node'
+import {
+  Config,
+  Duration,
+  Effect,
+  Layer,
+  Ref,
+  Schedule,
+  Schema,
+} from 'effect'
+import Database from 'better-sqlite3'
+import { statSync } from 'fs'
+import { createServer } from 'node:http'
+import { dirname, join } from 'node:path'
+import { findAccounts, initDb, runImport } from './importer.ts'
 
-const PROJECT_ROOT = join(import.meta.dirname, "..")
-const DB_PATH = join(PROJECT_ROOT, "data", "played.db")
-const PUBLIC_DIR = join(import.meta.dirname, "public")
-const PORT = parseInt(process.env.PORT || "3000", 10)
+const PROJECT_ROOT = join(import.meta.dirname, '..')
+const DB_PATH = join(PROJECT_ROOT, 'data', 'played.db')
+const PUBLIC_DIR = join(import.meta.dirname, 'public')
+const PORT = parseInt(process.env.PORT || '3000', 10)
+
+const DEFAULT_WOW_PATH = join(
+  process.env.HOME!,
+  'Games',
+  'World of Warcraft',
+  '_retail_',
+)
 
 const Character = Schema.Struct({
   id: Schema.Number,
@@ -32,25 +49,25 @@ const Import = Schema.Struct({
   character_count: Schema.Number,
 })
 
-const db = new Database(DB_PATH, { readonly: true })
+const readDb = new Database(DB_PATH, { readonly: true })
 
 const router = HttpRouter.empty.pipe(
   HttpRouter.get(
-    "/",
-    HttpServerResponse.file(join(PUBLIC_DIR, "index.html")),
+    '/',
+    HttpServerResponse.file(join(PUBLIC_DIR, 'index.html')),
   ),
   HttpRouter.get(
-    "/api/characters",
+    '/api/characters',
     Effect.gen(function* () {
-      const rows = db.prepare("SELECT * FROM characters ORDER BY time_played DESC").all()
+      const rows = readDb.prepare('SELECT * FROM characters ORDER BY time_played DESC').all()
       const characters = Schema.decodeUnknownSync(Schema.Array(Character))(rows)
       return yield* HttpServerResponse.json(characters)
     }),
   ),
   HttpRouter.get(
-    "/api/imports",
+    '/api/imports',
     Effect.gen(function* () {
-      const rows = db.prepare("SELECT * FROM imports ORDER BY imported_at DESC").all()
+      const rows = readDb.prepare('SELECT * FROM imports ORDER BY imported_at DESC').all()
       const imports = Schema.decodeUnknownSync(Schema.Array(Import))(rows)
       return yield* HttpServerResponse.json(imports)
     }),
@@ -64,4 +81,77 @@ const app = router.pipe(
 
 const ServerLive = NodeHttpServer.layer(createServer, { port: PORT })
 
-Layer.launch(Layer.provide(app, ServerLive)).pipe(NodeRuntime.runMain)
+// Returns Map<filePath, mtimeMs> for all watchable files under wowPath.
+// Returns an empty map (not an error) if wowPath is inaccessible.
+function collectMtimes(wowPath: string): Map<string, number> {
+  const mtimes = new Map<string, number>()
+  let accounts: { luaPath: string }[]
+  try {
+    accounts = findAccounts(wowPath)
+  } catch {
+    return mtimes
+  }
+  for (const { luaPath } of accounts) {
+    const dir = dirname(luaPath)
+    for (const p of [
+      luaPath,
+      join(dir, 'DataStore.lua'),
+      join(dir, 'DataStore_Characters.lua'),
+    ]) {
+      try {
+        mtimes.set(p, statSync(p).mtimeMs)
+      } catch {
+        // file doesn't exist — skip
+      }
+    }
+  }
+  return mtimes
+}
+
+function makeImportLoop(
+  db: Database.Database,
+  wowPath: string,
+  intervalSeconds: number,
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const mtimeRef = yield* Ref.make(new Map<string, number>())
+
+    const tick = Effect.gen(function* () {
+      const prev = yield* Ref.get(mtimeRef)
+      const current = collectMtimes(wowPath)
+
+      const isFirst = prev.size === 0
+      const changed = [...current.entries()].some(([p, t]) => prev.get(p) !== t)
+
+      if (isFirst || changed) {
+        yield* Effect.log('Import: changes detected, running')
+        const result = runImport(wowPath, db)
+        yield* Effect.log(
+          `Import: done — ${result.totalChars} chars / ${result.accountCount} accounts`,
+        )
+        yield* Ref.set(mtimeRef, current)
+      } else {
+        yield* Effect.log('Import: no changes')
+      }
+    }).pipe(
+      Effect.catchAllCause(cause => Effect.logError('Import tick failed', cause)),
+    )
+
+    yield* Effect.repeat(tick, Schedule.spaced(Duration.seconds(intervalSeconds)))
+  })
+}
+
+const program = Effect.gen(function* () {
+  const wowPath = yield* Config.string('WOW_PATH').pipe(Config.withDefault(DEFAULT_WOW_PATH))
+  const intervalSeconds = yield* Config.integer('IMPORT_INTERVAL_SECONDS').pipe(
+    Config.withDefault(60),
+  )
+
+  const writeDb = new Database(DB_PATH)
+  initDb(writeDb)
+
+  yield* Effect.forkDaemon(makeImportLoop(writeDb, wowPath, intervalSeconds))
+  yield* Layer.launch(Layer.provide(app, ServerLive))
+})
+
+NodeRuntime.runMain(program)
