@@ -1,0 +1,115 @@
+import { readFileSync, readdirSync } from 'fs'
+import { join } from 'path'
+
+export interface Character {
+  account: string
+  server: string
+  name: string
+  class: string
+  timePlayed: number
+}
+
+export function parseLua(content: string): Omit<Character, 'account'>[] {
+  const results: Omit<Character, 'account'>[] = []
+  const entryRegex = /\["([^"]+)"\]\s*=\s*\{([^}]+)\}/g
+  const timeRegex = /\["time"\]\s*=\s*(\d+)/
+  const classRegex = /\["class"\]\s*=\s*"([^"]+)"/
+
+  let match
+  while ((match = entryRegex.exec(content)) !== null) {
+    const key = match[1]
+    const body = match[2]
+    const timeMatch = timeRegex.exec(body)
+    const classMatch = classRegex.exec(body)
+    if (!timeMatch || !classMatch) continue
+
+    const dashIdx = key.indexOf('-')
+    if (dashIdx === -1) continue
+
+    results.push({
+      server: key.slice(0, dashIdx),
+      name: key.slice(dashIdx + 1),
+      class: classMatch[1],
+      timePlayed: parseInt(timeMatch[1], 10),
+    })
+  }
+  return results
+}
+
+// Extracts a top-level WoW SavedVariables table as raw text, stopping at the
+// next top-level declaration. Only top-level vars are bare-word `Name = {`.
+export function sliceTopLevelTable(content: string, varName: string): string {
+  const start = content.indexOf(`${varName} = {`)
+  if (start === -1) return ''
+  const rest = content.slice(start)
+  const nextRel = rest.slice(1).search(/\n[A-Za-z_]\w* = \{/)
+  return nextRel === -1 ? rest : rest.slice(0, nextRel + 1)
+}
+
+// AccountPlayed stores realm slugs ("Area52") while DataStore stores display
+// names ("Area 52"), so normalize away spaces/punctuation/case before joining.
+export const normalize = (s: string) => s.replace(/[^a-z0-9]/gi, '').toLowerCase()
+
+export function levelKey(server: string, name: string): string {
+  return `${normalize(server)} ${normalize(name)}`
+}
+
+export function parseDataStore(savedVarsDir: string): {
+  levels: Map<string, number>
+  serverNames: Map<string, string>
+} {
+  const levels = new Map<string, number>()
+  const serverNames = new Map<string, string>()
+
+  let coreContent: string
+  let infoContent: string
+  try {
+    coreContent = readFileSync(join(savedVarsDir, 'DataStore.lua'), 'utf-8')
+    infoContent = readFileSync(join(savedVarsDir, 'DataStore_Characters.lua'), 'utf-8')
+  } catch {
+    return { levels, serverNames }
+  }
+
+  const idsBlock = sliceTopLevelTable(coreContent, 'DataStore_CharacterIDs')
+  const byIndex = new Map<number, { server: string; name: string }>()
+  const keyRegex = /\["Default\.([^."]+)\.([^"]*)"\]\s*=\s*(\d+)/g
+  let km
+  while ((km = keyRegex.exec(idsBlock)) !== null) {
+    byIndex.set(parseInt(km[3], 10), { server: km[1], name: km[2] })
+    serverNames.set(normalize(km[1]), km[1])
+  }
+
+  const infoBlock = sliceTopLevelTable(infoContent, 'DataStore_Characters_Info')
+  const entryRegex = /\{([^{}]*)\}/g
+  let idx = 0
+  let em
+  while ((em = entryRegex.exec(infoBlock)) !== null) {
+    idx += 1
+    const ref = byIndex.get(idx)
+    if (!ref) continue
+    const biMatch = /\["BaseInfo"\]\s*=\s*(\d+)/.exec(em[1])
+    if (!biMatch) continue
+    const level = parseInt(biMatch[1], 10) & 0x7f
+    if (level > 0) levels.set(levelKey(ref.server, ref.name), level)
+  }
+
+  return { levels, serverNames }
+}
+
+export function findAccounts(wowPath: string): { account: string; luaPath: string }[] {
+  const accountDir = join(wowPath, 'WTF', 'Account')
+  const entries = readdirSync(accountDir, { withFileTypes: true })
+  const found: { account: string; luaPath: string }[] = []
+
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const luaPath = join(accountDir, entry.name, 'SavedVariables', 'AccountPlayed.lua')
+    try {
+      readFileSync(luaPath)
+      found.push({ account: entry.name, luaPath })
+    } catch {
+      // no AccountPlayed data for this account
+    }
+  }
+  return found
+}
