@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'fs'
-import { join } from 'path'
+import { join, dirname } from 'path'
+import Database from 'better-sqlite3'
 
 export interface Character {
   account: string
@@ -112,4 +113,96 @@ export function findAccounts(wowPath: string): { account: string; luaPath: strin
     }
   }
   return found
+}
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS characters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account TEXT NOT NULL,
+    server TEXT NOT NULL,
+    name TEXT NOT NULL,
+    class TEXT NOT NULL,
+    time_played INTEGER NOT NULL,
+    level INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS imports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_path TEXT NOT NULL,
+    imported_at TEXT NOT NULL,
+    character_count INTEGER NOT NULL
+  );
+`
+
+export function initDb(db: Database.Database): void {
+  db.pragma('journal_mode=WAL')
+  db.exec(SCHEMA)
+  db.exec('DROP TABLE IF EXISTS characters_new; DROP TABLE IF EXISTS imports_new;')
+}
+
+export function runImport(
+  wowPath: string,
+  db: Database.Database,
+): { totalChars: number; accountCount: number } {
+  const accounts = findAccounts(wowPath)
+
+  db.exec(`
+    CREATE TABLE characters_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      account TEXT NOT NULL,
+      server TEXT NOT NULL,
+      name TEXT NOT NULL,
+      class TEXT NOT NULL,
+      time_played INTEGER NOT NULL,
+      level INTEGER
+    );
+    CREATE TABLE imports_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      source_path TEXT NOT NULL,
+      imported_at TEXT NOT NULL,
+      character_count INTEGER NOT NULL
+    );
+  `)
+
+  const insert = db.prepare(
+    'INSERT INTO characters_new (account, server, name, class, time_played, level) VALUES (?, ?, ?, ?, ?, ?)',
+  )
+
+  let totalChars = 0
+  for (const { account, luaPath } of accounts) {
+    const content = readFileSync(luaPath, 'utf-8')
+    const chars = parseLua(content)
+    const { levels, serverNames } = parseDataStore(dirname(luaPath))
+
+    let withLevel = 0
+    db.transaction((chars: Omit<Character, 'account'>[]) => {
+      for (const c of chars) {
+        const server = serverNames.get(normalize(c.server)) ?? c.server
+        const level = levels.get(levelKey(server, c.name)) ?? null
+        if (level !== null) withLevel += 1
+        insert.run(account, server, c.name, c.class, c.timePlayed, level)
+      }
+    })(chars)
+
+    db.prepare(
+      'INSERT INTO imports_new (source_path, imported_at, character_count) VALUES (?, ?, ?)',
+    ).run(luaPath, new Date().toISOString(), chars.length)
+
+    totalChars += chars.length
+    const levelNote =
+      levels.size === 0
+        ? ' (no DataStore/Altoholic level data)'
+        : ` (${withLevel} with level)`
+    console.log(`  [import] ${account}: ${chars.length} characters${levelNote}`)
+  }
+
+  db.transaction(() => {
+    db.exec(`
+      DROP TABLE IF EXISTS characters;
+      ALTER TABLE characters_new RENAME TO characters;
+      DROP TABLE IF EXISTS imports;
+      ALTER TABLE imports_new RENAME TO imports;
+    `)
+  })()
+
+  return { totalChars, accountCount: accounts.length }
 }

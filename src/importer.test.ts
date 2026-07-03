@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { parseLua, sliceTopLevelTable } from './importer.ts'
+import Database from 'better-sqlite3'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { parseLua, sliceTopLevelTable, initDb, runImport } from './importer.ts'
 
 describe('parseLua', () => {
   it('parses a character entry', () => {
@@ -57,5 +61,54 @@ describe('sliceTopLevelTable', () => {
   it('returns the whole remainder when there is no next top-level var', () => {
     const content = `Only = {\n  ["k"] = 99,\n}\n`
     expect(sliceTopLevelTable(content, 'Only')).toContain('["k"] = 99')
+  })
+})
+
+describe('runImport', () => {
+  it('imports characters from a minimal WoW directory layout', () => {
+    const wowPath = mkdtempSync(join(tmpdir(), 'wow-'))
+    const accountDir = join(wowPath, 'WTF', 'Account', 'TESTACCT', 'SavedVariables')
+    mkdirSync(accountDir, { recursive: true })
+    writeFileSync(
+      join(accountDir, 'AccountPlayed.lua'),
+      `AccountPlayed = {\n["Stormrage-Thrall"] = { ["time"] = 86400, ["class"] = "SHAMAN" },\n}`,
+    )
+
+    const db = new Database(':memory:')
+    initDb(db)
+    const result = runImport(wowPath, db)
+
+    expect(result.totalChars).toBe(1)
+    expect(result.accountCount).toBe(1)
+
+    const rows = db.prepare('SELECT * FROM characters').all() as { name: string; time_played: number }[]
+    expect(rows).toHaveLength(1)
+    expect(rows[0].name).toBe('Thrall')
+    expect(rows[0].time_played).toBe(86400)
+  })
+
+  it('replaces all characters on second import (atomic swap)', () => {
+    const wowPath = mkdtempSync(join(tmpdir(), 'wow-'))
+    const accountDir = join(wowPath, 'WTF', 'Account', 'TESTACCT', 'SavedVariables')
+    mkdirSync(accountDir, { recursive: true })
+    const luaPath = join(accountDir, 'AccountPlayed.lua')
+    writeFileSync(
+      luaPath,
+      `AccountPlayed = {\n["Stormrage-Jaina"] = { ["time"] = 100, ["class"] = "MAGE" },\n}`,
+    )
+
+    const db = new Database(':memory:')
+    initDb(db)
+    runImport(wowPath, db)
+
+    writeFileSync(
+      luaPath,
+      `AccountPlayed = {\n["Stormrage-Jaina"] = { ["time"] = 200, ["class"] = "MAGE" },\n}`,
+    )
+    runImport(wowPath, db)
+
+    const rows = db.prepare('SELECT time_played FROM characters').all() as { time_played: number }[]
+    expect(rows).toHaveLength(1)
+    expect(rows[0].time_played).toBe(200)
   })
 })
