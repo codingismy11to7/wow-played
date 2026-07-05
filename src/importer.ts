@@ -18,7 +18,7 @@ export interface Character {
   lastSeen: string | null
 }
 
-function extractBody(content: string, from: number): string | null {
+const extractBody = (content: string, from: number): string | null => {
   let depth = 1
   let i = from
   while (i < content.length && depth > 0) {
@@ -29,7 +29,7 @@ function extractBody(content: string, from: number): string | null {
   return depth === 0 ? content.slice(from, i - 1) : null
 }
 
-function iterateBlocks(body: string): { key: string; blockBody: string }[] {
+const iterateBlocks = (body: string): { key: string; blockBody: string }[] => {
   const results: { key: string; blockBody: string }[] = []
   const keyRegex = /\["([^"]+)"\]\s*=\s*\{/g
   let m: RegExpExecArray | null
@@ -43,7 +43,7 @@ function iterateBlocks(body: string): { key: string; blockBody: string }[] {
   return results
 }
 
-function parseFields(body: string): Record<string, string | number> {
+const parseFields = (body: string): Record<string, string | number> => {
   const fields: Record<string, string | number> = {}
   const strRegex = /\["([^"]+)"\]\s*=\s*"([^"]*)"/g
   let m: RegExpExecArray | null
@@ -55,7 +55,7 @@ function parseFields(body: string): Record<string, string | number> {
   return fields
 }
 
-export function parseWowPlayed(content: string): Omit<Character, "account">[] {
+export const parseWowPlayed = (content: string): Omit<Character, "account">[] => {
   const results: Omit<Character, "account">[] = []
   const marker = "WowPlayedDB = {"
   const start = content.indexOf(marker)
@@ -89,7 +89,7 @@ export function parseWowPlayed(content: string): Omit<Character, "account">[] {
   return results
 }
 
-export function findAccounts(wowPath: string): { account: string; luaPath: string }[] {
+export const findAccounts = (wowPath: string): { account: string; luaPath: string }[] => {
   const accountDir = join(wowPath, "WTF", "Account")
   const entries = readdirSync(accountDir, { withFileTypes: true })
   const found: { account: string; luaPath: string }[] = []
@@ -135,16 +135,16 @@ const SCHEMA = `
   );
 `
 
-export function initDb(db: Database.Database): void {
+export const initDb = (db: Database.Database): void => {
   db.pragma("journal_mode=WAL")
   db.exec(SCHEMA)
   db.exec("DROP TABLE IF EXISTS characters_new; DROP TABLE IF EXISTS imports_new;")
 }
 
-export function runImport(
+export const runImport = (
   wowPath: string,
   db: Database.Database,
-): { totalChars: number; accountCount: number } {
+): { totalChars: number; accountCount: number } => {
   db.exec("DROP TABLE IF EXISTS characters_new; DROP TABLE IF EXISTS imports_new;")
   const accounts = findAccounts(wowPath)
 

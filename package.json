@@ -6,8 +6,8 @@
     "import": "tsx src/import.ts",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vitest run --exclude '.claude/**'",
+    "test:watch": "vitest --exclude '.claude/**'",
     "lint": "eslint src --max-warnings 0"
   },
   "dependencies": {

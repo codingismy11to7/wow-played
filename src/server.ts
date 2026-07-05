@@ -1,5 +1,5 @@
 import { createServer } from "node:http"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 
 import * as HttpMiddleware from "@effect/platform/HttpMiddleware"
 import * as HttpRouter from "@effect/platform/HttpRouter"
@@ -15,7 +15,7 @@ import * as Layer from "effect/Layer"
 import * as Ref from "effect/Ref"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
-import { statSync } from "fs"
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync } from "fs"
 
 import { findAccounts, initDb, runImport } from "./importer.js"
 
@@ -23,6 +23,7 @@ const PROJECT_ROOT = join(import.meta.dirname, "..")
 const DB_PATH = join(PROJECT_ROOT, "data", "played.db")
 const PUBLIC_DIR = join(import.meta.dirname, "public")
 const PORT = parseInt(process.env.PORT || "3000", 10)
+const ADDON_SOURCE_DIR = join(PROJECT_ROOT, "addon", "WowPlayed")
 
 const DEFAULT_WOW_PATH = join(
   process.env.HOME!,
@@ -39,6 +40,13 @@ const Character = Schema.Struct({
   class: Schema.String,
   time_played: Schema.Number,
   level: Schema.NullOr(Schema.Number),
+  race: Schema.NullOr(Schema.String),
+  spec: Schema.NullOr(Schema.String),
+  item_level: Schema.NullOr(Schema.Number),
+  guild: Schema.NullOr(Schema.String),
+  gold: Schema.NullOr(Schema.Number),
+  achievement_points: Schema.NullOr(Schema.Number),
+  last_seen: Schema.NullOr(Schema.String),
 })
 
 const Import = Schema.Struct({
@@ -84,20 +92,30 @@ const collectMtimes = (wowPath: string): Map<string, number> => {
     return mtimes
   }
   for (const { luaPath } of accounts) {
-    const dir = dirname(luaPath)
-    for (const p of [
-      luaPath,
-      join(dir, "DataStore.lua"),
-      join(dir, "DataStore_Characters.lua"),
-    ]) {
-      try {
-        mtimes.set(p, statSync(p).mtimeMs)
-      } catch {
-        // file doesn't exist — skip
-      }
+    try {
+      mtimes.set(luaPath, statSync(luaPath).mtimeMs)
+    } catch {
+      // file doesn't exist — skip
     }
   }
   return mtimes
+}
+
+const syncAddon = (wowPath: string): void => {
+  const destDir = join(wowPath, "Interface", "AddOns", "WowPlayed")
+  try {
+    mkdirSync(destDir, { recursive: true })
+    for (const file of readdirSync(ADDON_SOURCE_DIR)) {
+      const src = join(ADDON_SOURCE_DIR, file)
+      const dest = join(destDir, file)
+      let destContent: string | null = null
+      try { destContent = readFileSync(dest, "utf-8") } catch { /* not yet present */ }
+      const srcContent = readFileSync(src, "utf-8")
+      if (srcContent !== destContent) copyFileSync(src, dest)
+    }
+  } catch (err) {
+    console.error("syncAddon failed:", err)
+  }
 }
 
 const makeImportLoop = (
@@ -109,6 +127,7 @@ const makeImportLoop = (
     const hasRunRef = yield* Ref.make(false)
 
     const tick = Effect.gen(function* () {
+      syncAddon(wowPath)
       const prev = yield* Ref.get(mtimeRef)
       const current = collectMtimes(wowPath)
 
