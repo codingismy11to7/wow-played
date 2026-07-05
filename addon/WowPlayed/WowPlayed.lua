@@ -25,7 +25,7 @@ end
 
 local function getEquippedIlvl()
   local _, equipped = GetAverageItemLevel()
-  return math.floor(equipped)
+  return math.floor(equipped or 0)
 end
 
 local function getGuildName()
@@ -134,10 +134,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
     end
 
   elseif event == "CHARACTER_LIST_UPDATE" then
-    -- Seed basic data for all characters visible on the character select screen.
-    -- C_CharacterList API varies by patch; verify against current retail docs if this fails.
-    -- Fallback: GetNumCharacters() / GetCharacterInfo(index) for older API.
+    -- NOTE: WoW addons load after world-entry, not on character select, so this
+    -- event may not fire in practice. Kept as a bonus for any in-game triggers.
     local numChars = C_CharacterList.GetNumCharacters()
+    if not numChars or numChars == 0 then return end
     for i = 1, numChars do
       local info = C_CharacterList.GetCharacterListEntry(i)
       if info and info.name and info.name ~= "" then
