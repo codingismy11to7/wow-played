@@ -335,13 +335,13 @@ function showModal(c) {
         <div class="modal-field-label">Time Played</div>
         <div class="modal-field-value">${fmt(c.time_played ?? 0)}</div>
       </div>
-      <div style="grid-column:1/-1">
-        <div class="modal-field-label">Professions</div>
-        <div class="modal-field-value">${fmtProfessions(c.professions)}</div>
-      </div>
       <div style="grid-column:2">
         <div class="modal-field-label">Last Seen</div>
         <div class="modal-field-value">${fmtDate(c.last_seen)}</div>
+      </div>
+      <div style="grid-column:1/-1">
+        <div class="modal-field-label">Professions</div>
+        <div class="modal-field-value">${fmtProfessions(c.professions)}</div>
       </div>
     </div>
     <div class="modal-footer">
