@@ -153,6 +153,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
 
   elseif event == "PLAYER_LOGOUT" then
     if currentChar then
+      currentChar.level    = UnitLevel("player")
       currentChar.lastSeen = GetServerTime()
       save()
     end
