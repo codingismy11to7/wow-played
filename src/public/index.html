@@ -234,7 +234,7 @@ function escapeHtml(s) {
 }
 
 function getDisplayText(c) {
-  return c.title ? c.title.replace('%s', c.name) : c.name;
+  return c.name_with_title || c.name;
 }
 
 function fmtGold(copper) {

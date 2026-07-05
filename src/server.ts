@@ -101,7 +101,7 @@ const Character = Schema.Struct({
   gold: Schema.NullOr(Schema.Number),
   achievement_points: Schema.NullOr(Schema.Number),
   last_seen: Schema.NullOr(Schema.String),
-  title: Schema.NullOr(Schema.String),
+  name_with_title: Schema.NullOr(Schema.String),
   honor_level: Schema.NullOr(Schema.Number),
   hearthstone: Schema.NullOr(Schema.String),
   professions: Schema.NullOr(Schema.String),
