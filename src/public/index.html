@@ -199,13 +199,19 @@ function armoryUrl(c) {
 
 let all = [];
 let sort = { key: 'time_played', desc: true };
+let classChart = null;
+let serverChart = null;
 
-async function init() {
+async function refresh() {
   all = await (await fetch('/api/characters')).json();
   renderSummary();
   renderClassChart();
   renderServerChart();
   renderTable();
+}
+
+async function init() {
+  await refresh();
 
   document.querySelectorAll('th[data-sort]').forEach(th => {
     th.addEventListener('click', () => {
@@ -271,7 +277,8 @@ function renderClassChart() {
   all.forEach(c => byClass[c.class] = (byClass[c.class] || 0) + c.time_played);
   const sorted = Object.entries(byClass).sort((a, b) => b[1] - a[1]);
 
-  new Chart(document.getElementById('classChart'), {
+  if (classChart) classChart.destroy();
+  classChart = new Chart(document.getElementById('classChart'), {
     type: 'bar',
     data: {
       labels: sorted.map(([c]) => CLASS_NAMES[c] || c),
@@ -290,7 +297,8 @@ function renderServerChart() {
   all.forEach(c => byServer[c.server] = (byServer[c.server] || 0) + c.time_played);
   const sorted = Object.entries(byServer).sort((a, b) => b[1] - a[1]);
 
-  new Chart(document.getElementById('serverChart'), {
+  if (serverChart) serverChart.destroy();
+  serverChart = new Chart(document.getElementById('serverChart'), {
     type: 'bar',
     data: {
       labels: sorted.map(([s]) => s),
@@ -337,7 +345,23 @@ function renderTable() {
     `${chars.length} character${chars.length !== 1 ? 's' : ''} \u2014 ${fmt(total)} total`;
 }
 
+let reconnectDelay = 1000;
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws.onopen = () => { reconnectDelay = 1000; };
+  ws.onmessage = e => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'import_complete') refresh();
+  };
+  ws.onclose = () => {
+    setTimeout(connect, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+  };
+}
+
 init();
+connect();
 </script>
 </body>
 </html>
