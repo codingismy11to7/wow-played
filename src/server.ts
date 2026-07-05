@@ -73,10 +73,14 @@ export const makeWatcher = (
   )
 
 const PROJECT_ROOT = join(import.meta.dirname, "..")
-const DB_PATH = join(PROJECT_ROOT, "data", "played.db")
-const PUBLIC_DIR = join(import.meta.dirname, "public")
+
+export const dataDirConfig = Config.string("DATA_DIR").pipe(
+  Config.withDefault(join(PROJECT_ROOT, "data")),
+)
+
+const PUBLIC_DIR = process.env.PUBLIC_DIR ?? join(import.meta.dirname, "public")
 const PORT = parseInt(process.env.PORT || "3000", 10)
-const ADDON_SOURCE_DIR = join(PROJECT_ROOT, "addon", "WowPlayed")
+const ADDON_SOURCE_DIR = process.env.ADDON_SOURCE_DIR ?? join(PROJECT_ROOT, "addon", "WowPlayed")
 
 const DEFAULT_WOW_PATH = join(
   process.env.HOME!,
@@ -264,10 +268,14 @@ const program = Effect.gen(function* () {
     Config.withDefault(60),
   )
 
-  const writeDb = new Database(DB_PATH)
+  const dataDir = yield* dataDirConfig
+  mkdirSync(dataDir, { recursive: true })
+  const dbPath = join(dataDir, "played.db")
+
+  const writeDb = new Database(dbPath)
   initDb(writeDb)
 
-  const readDb = new Database(DB_PATH, { readonly: true })
+  const readDb = new Database(dbPath, { readonly: true })
   const notifyPub = yield* PubSub.unbounded<void>()
   const router = makeRouter(readDb, notifyPub)
   const app = router.pipe(
