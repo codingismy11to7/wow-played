@@ -165,6 +165,14 @@
       <h2>Time by Server</h2>
       <canvas id="serverChart"></canvas>
     </div>
+    <div class="chart-card">
+      <h2>Time by Race</h2>
+      <canvas id="raceChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <h2>Time by Faction</h2>
+      <canvas id="factionChart"></canvas>
+    </div>
   </div>
 
   <div class="table-card">
@@ -225,6 +233,37 @@ const CLASS_NAMES = {
   SHAMAN: 'Shaman',
   WARLOCK: 'Warlock',
   WARRIOR: 'Warrior',
+};
+
+const RACE_COLORS = {
+  // Alliance
+  'Human':                '#C4A882',
+  'Dwarf':                '#AA7744',
+  'Night Elf':            '#9B59D0',
+  'Gnome':                '#FF69B4',
+  'Draenei':              '#5599FF',
+  'Worgen':               '#AAAAAA',
+  'Void Elf':             '#6633CC',
+  'Lightforged Draenei':  '#FFD100',
+  'Dark Iron Dwarf':      '#CC4422',
+  'Kul Tiran':            '#5588AA',
+  'Mechagnome':           '#99AACC',
+  // Horde
+  'Orc':                  '#228B22',
+  'Undead':               '#99AA88',
+  'Tauren':               '#AA7733',
+  'Troll':                '#40E0D0',
+  'Blood Elf':            '#FF4466',
+  'Goblin':               '#44CC66',
+  'Nightborne':           '#7733BB',
+  'Highmountain Tauren':  '#55AA55',
+  "Mag'har Orc":          '#CC8833',
+  'Zandalari Troll':      '#BBAA00',
+  'Vulpera':              '#FF8C00',
+  // Neutral
+  'Pandaren':             '#DD4466',
+  'Dracthyr':             '#33C4A4',
+  'Earthen':              '#9B8B6B',
 };
 
 function escapeHtml(s) {
@@ -361,12 +400,16 @@ let _modalTrigger = null;
 let sort = { key: 'time_played', desc: true };
 let classChart = null;
 let serverChart = null;
+let raceChart = null;
+let factionChart = null;
 
 async function refresh() {
   all = await (await fetch('/api/characters')).json();
   renderSummary();
   renderClassChart();
   renderServerChart();
+  renderRaceChart();
+  renderFactionChart();
   renderTable();
 }
 
@@ -490,6 +533,47 @@ function renderServerChart() {
       datasets: [{
         data: sorted.map(([, t]) => t / 3600),
         backgroundColor: '#ffd100',
+        borderWidth: 0, borderRadius: 3,
+      }],
+    },
+    options: chartOpts(),
+  });
+}
+
+function renderRaceChart() {
+  const byRace = {};
+  all.forEach(c => { if (c.race) byRace[c.race] = (byRace[c.race] || 0) + c.time_played; });
+  const sorted = Object.entries(byRace).sort((a, b) => b[1] - a[1]);
+
+  if (raceChart) raceChart.destroy();
+  raceChart = new Chart(document.getElementById('raceChart'), {
+    type: 'bar',
+    data: {
+      labels: sorted.map(([r]) => r),
+      datasets: [{
+        data: sorted.map(([, t]) => t / 3600),
+        backgroundColor: sorted.map(([r]) => RACE_COLORS[r] || '#888'),
+        borderWidth: 0, borderRadius: 3,
+      }],
+    },
+    options: chartOpts(),
+  });
+}
+
+function renderFactionChart() {
+  const byFaction = {};
+  all.forEach(c => { if (c.faction) byFaction[c.faction] = (byFaction[c.faction] || 0) + c.time_played; });
+  const sorted = Object.entries(byFaction).sort((a, b) => b[1] - a[1]);
+  const FACTION_COLORS = { 'Alliance': '#4db3ff', 'Horde': '#e8544a' };
+
+  if (factionChart) factionChart.destroy();
+  factionChart = new Chart(document.getElementById('factionChart'), {
+    type: 'bar',
+    data: {
+      labels: sorted.map(([f]) => f),
+      datasets: [{
+        data: sorted.map(([, t]) => t / 3600),
+        backgroundColor: sorted.map(([f]) => FACTION_COLORS[f] || '#888'),
         borderWidth: 0, borderRadius: 3,
       }],
     },
