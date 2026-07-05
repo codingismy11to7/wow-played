@@ -98,7 +98,7 @@ export const makeRouter = (readDb: Database.Database, notifyPub: PubSub.PubSub<v
                 ),
               ),
             )
-            yield* socket.run(_ => Effect.void)
+            yield* socket.run(() => Effect.void)
           }),
         )
         return HttpServerResponse.empty()
