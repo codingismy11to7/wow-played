@@ -316,7 +316,7 @@ function showModal(c) {
       </div>
       <div>
         <div class="modal-field-label">Guild</div>
-        <div class="modal-field-value">${c.guild ? escapeHtml(c.guild) : '—'}</div>
+        <div class="modal-field-value">${c.guild ? `❮${escapeHtml(c.guild)}❯` : '—'}</div>
       </div>
       <div>
         <div class="modal-field-label">Honor Level</div>
@@ -534,7 +534,7 @@ function renderTable() {
     const displayName = escapeHtml(getDisplayText(c));
     const sub = [c.faction, c.race].filter(Boolean);
     const subHtml = sub.length ? `<span class="char-sub"><span class="${factionClass(c.faction)}">${sub[0]}</span>${sub[1] ? ' ' + sub[1] : ''}</span>` : '';
-    const guildHtml = c.guild ? `<span class="char-sub guild-name">&lt;${escapeHtml(c.guild)}&gt;</span>` : '';
+    const guildHtml = c.guild ? `<span class="char-sub guild-name">❮${escapeHtml(c.guild)}❯</span>` : '';
     return `<tr data-id="${c.id}" tabindex="0">
     <td><span class="class-dot" style="background:${CLASS_COLORS[c.class]}"></span><span class="char-name-group">${armoryUrl(c) ? `<a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="armory-link">${displayName}</a>` : escapeHtml(getDisplayText(c))}${guildHtml}${subHtml}</span></td>
     <td>${c.server}</td>
