@@ -150,38 +150,39 @@ const makeImportLoop = (
   intervalSeconds: number,
   notifyPub: PubSub.PubSub<void>,
 ): Effect.Effect<void> => Effect.gen(function* () {
-    const mtimeRef = yield* Ref.make(new Map<string, number>())
-    const hasRunRef = yield* Ref.make(false)
+  const mtimeRef = yield* Ref.make(new Map<string, number>())
+  const hasRunRef = yield* Ref.make(false)
 
-    const tick = Effect.gen(function* () {
-      const synced = yield* Effect.try({ try: () => syncAddon(wowPath), catch: e => e }).pipe(
-        Effect.catchAll(e => Effect.logWarning("syncAddon failed", e).pipe(Effect.as([]))),
-      )
-      if (synced.length > 0) yield* Effect.log(`Addon synced: ${synced.join(", ")}`)
-      const prev = yield* Ref.get(mtimeRef)
-      const current = collectMtimes(wowPath)
-
-      const hasRun = yield* Ref.get(hasRunRef)
-      const changed = [...current.entries()].some(([p, t]) => prev.get(p) !== t)
-
-      if (!hasRun || changed) {
-        yield* Effect.log("Import: changes detected, running")
-        const result = runImport(wowPath, db)
-        yield* Effect.log(
-          `Import: done — ${result.totalChars} chars / ${result.accountCount} accounts`,
-        )
-        yield* Ref.set(mtimeRef, current)
-        yield* Ref.set(hasRunRef, true)
-        yield* PubSub.publish(notifyPub, void 0)
-      } else {
-        yield* Effect.logTrace("Import: no changes")
-      }
-    }).pipe(
-      Effect.catchAllCause(cause => Effect.logError("Import tick failed", cause)),
+  const tick = Effect.gen(function* () {
+    const synced = yield* Effect.try({ try: () => syncAddon(wowPath), catch: e => e }).pipe(
+      Effect.catchAll(e => Effect.logWarning("syncAddon failed", e).pipe(Effect.as([]))),
     )
+    if (synced.length > 0) yield* Effect.log(`Addon synced: ${synced.join(", ")}`)
+    const prev = yield* Ref.get(mtimeRef)
+    const current = collectMtimes(wowPath)
 
-    yield* Effect.repeat(tick, Schedule.spaced(Duration.seconds(intervalSeconds)))
-  })
+    const hasRun = yield* Ref.get(hasRunRef)
+    const changed = [...current.entries()].some(([p, t]) => prev.get(p) !== t)
+
+    if (!hasRun || changed) {
+      yield* Effect.log("changes detected, running")
+      const result = runImport(wowPath, db)
+      yield* Effect.log(
+        `done — ${result.totalChars} chars / ${result.accountCount} accounts`,
+      )
+      yield* Ref.set(mtimeRef, current)
+      yield* Ref.set(hasRunRef, true)
+      yield* PubSub.publish(notifyPub, void 0)
+    } else {
+      yield* Effect.logTrace("no changes")
+    }
+  }).pipe(
+    Effect.catchAllCause(cause => Effect.logError("Import tick failed", cause)),
+    Effect.withLogSpan("Import"),
+  )
+
+  yield* Effect.repeat(tick, Schedule.spaced(Duration.seconds(intervalSeconds)))
+})
 
 const program = Effect.gen(function* () {
   const wowPath = yield* Config.string("WOW_PATH").pipe(Config.withDefault(DEFAULT_WOW_PATH))
