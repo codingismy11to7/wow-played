@@ -1,5 +1,5 @@
 import Database from "better-sqlite3"
-import { readdirSync,readFileSync } from "fs"
+import { readdirSync,readFileSync, statSync } from "fs"
 import { join } from "path"
 
 export interface Character {
@@ -18,7 +18,7 @@ export interface Character {
   lastSeen: string | null
 }
 
-const extractBody = (content: string, from: number): string | null => {
+function extractBody(content: string, from: number): string | null {
   let depth = 1
   let i = from
   while (i < content.length && depth > 0) {
@@ -29,7 +29,7 @@ const extractBody = (content: string, from: number): string | null => {
   return depth === 0 ? content.slice(from, i - 1) : null
 }
 
-const iterateBlocks = (body: string): { key: string; blockBody: string }[] => {
+function iterateBlocks(body: string): { key: string; blockBody: string }[] {
   const results: { key: string; blockBody: string }[] = []
   const keyRegex = /\["([^"]+)"\]\s*=\s*\{/g
   let m: RegExpExecArray | null
@@ -43,7 +43,7 @@ const iterateBlocks = (body: string): { key: string; blockBody: string }[] => {
   return results
 }
 
-const parseFields = (body: string): Record<string, string | number> => {
+function parseFields(body: string): Record<string, string | number> {
   const fields: Record<string, string | number> = {}
   const strRegex = /\["([^"]+)"\]\s*=\s*"([^"]*)"/g
   let m: RegExpExecArray | null
@@ -55,7 +55,7 @@ const parseFields = (body: string): Record<string, string | number> => {
   return fields
 }
 
-export const parseWowPlayed = (content: string): Omit<Character, "account">[] => {
+export function parseWowPlayed(content: string): Omit<Character, "account">[] {
   const results: Omit<Character, "account">[] = []
   const marker = "WowPlayedDB = {"
   const start = content.indexOf(marker)
@@ -89,7 +89,7 @@ export const parseWowPlayed = (content: string): Omit<Character, "account">[] =>
   return results
 }
 
-export const findAccounts = (wowPath: string): { account: string; luaPath: string }[] => {
+export function findAccounts(wowPath: string): { account: string; luaPath: string }[] {
   const accountDir = join(wowPath, "WTF", "Account")
   const entries = readdirSync(accountDir, { withFileTypes: true })
   const found: { account: string; luaPath: string }[] = []
@@ -98,7 +98,7 @@ export const findAccounts = (wowPath: string): { account: string; luaPath: strin
     if (!entry.isDirectory()) continue
     const luaPath = join(accountDir, entry.name, "SavedVariables", "WowPlayed.lua")
     try {
-      readFileSync(luaPath)
+      statSync(luaPath)
       found.push({ account: entry.name, luaPath })
     } catch {
       // no WowPlayed data for this account
@@ -107,9 +107,7 @@ export const findAccounts = (wowPath: string): { account: string; luaPath: strin
   return found
 }
 
-const SCHEMA = `
-  CREATE TABLE IF NOT EXISTS characters (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+const CHARACTERS_COLUMNS = `
     account TEXT NOT NULL,
     server TEXT NOT NULL,
     name TEXT NOT NULL,
@@ -122,7 +120,12 @@ const SCHEMA = `
     guild TEXT,
     gold INTEGER,
     achievement_points INTEGER,
-    last_seen TEXT
+    last_seen TEXT`
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS characters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ${CHARACTERS_COLUMNS}
   );
   CREATE TABLE IF NOT EXISTS imports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -132,35 +135,23 @@ const SCHEMA = `
   );
 `
 
-export const initDb = (db: Database.Database): void => {
+export function initDb(db: Database.Database): void {
   db.pragma("journal_mode=WAL")
   db.exec(SCHEMA)
   db.exec("DROP TABLE IF EXISTS characters_new; DROP TABLE IF EXISTS imports_new;")
 }
 
-export const runImport = (
+export function runImport(
   wowPath: string,
   db: Database.Database,
-): { totalChars: number; accountCount: number } => {
+): { totalChars: number; accountCount: number } {
   db.exec("DROP TABLE IF EXISTS characters_new; DROP TABLE IF EXISTS imports_new;")
   const accounts = findAccounts(wowPath)
 
   db.exec(`
     CREATE TABLE characters_new (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      account TEXT NOT NULL,
-      server TEXT NOT NULL,
-      name TEXT NOT NULL,
-      class TEXT NOT NULL,
-      time_played INTEGER NOT NULL,
-      level INTEGER,
-      race TEXT,
-      spec TEXT,
-      item_level INTEGER,
-      guild TEXT,
-      gold INTEGER,
-      achievement_points INTEGER,
-      last_seen TEXT
+      ${CHARACTERS_COLUMNS}
     );
     CREATE TABLE imports_new (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -176,34 +167,37 @@ export const runImport = (
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
 
+  const insertImport = db.prepare(
+    "INSERT INTO imports_new (source_path, imported_at, character_count) VALUES (?, ?, ?)",
+  )
+
+  const insertBatch = db.transaction((chars: Omit<Character, "account">[], account: string, luaPath: string) => {
+    for (const c of chars) {
+      insert.run(
+        account,
+        c.server,
+        c.name,
+        c.class,
+        c.timePlayed,
+        c.level,
+        c.race,
+        c.spec,
+        c.itemLevel,
+        c.guild,
+        c.gold,
+        c.achievementPoints,
+        c.lastSeen,
+      )
+    }
+    insertImport.run(luaPath, new Date().toISOString(), chars.length)
+  })
+
   let totalChars = 0
   for (const { account, luaPath } of accounts) {
     const content = readFileSync(luaPath, "utf-8")
     const chars = parseWowPlayed(content)
 
-    db.transaction((chars: Omit<Character, "account">[]) => {
-      for (const c of chars) {
-        insert.run(
-          account,
-          c.server,
-          c.name,
-          c.class,
-          c.timePlayed,
-          c.level,
-          c.race,
-          c.spec,
-          c.itemLevel,
-          c.guild,
-          c.gold,
-          c.achievementPoints,
-          c.lastSeen,
-        )
-      }
-    })(chars)
-
-    db.prepare(
-      "INSERT INTO imports_new (source_path, imported_at, character_count) VALUES (?, ?, ?)",
-    ).run(luaPath, new Date().toISOString(), chars.length)
+    insertBatch(chars, account, luaPath)
 
     totalChars += chars.length
     console.log(`  [import] ${account}: ${chars.length} characters`)
