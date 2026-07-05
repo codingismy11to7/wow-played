@@ -5,7 +5,8 @@ import { join } from "path"
 import { findAccounts, initDb, runImport } from "./importer.js"
 
 const PROJECT_ROOT = join(import.meta.dirname, "..")
-const DB_PATH = join(PROJECT_ROOT, "data", "played.db")
+const DATA_DIR = process.env.DATA_DIR ?? join(PROJECT_ROOT, "data")
+const DB_PATH = join(DATA_DIR, "played.db")
 const DEFAULT_WOW_PATH = join(
   process.env.HOME!,
   "Games",
@@ -22,7 +23,7 @@ if (accounts.length === 0) {
   process.exit(1)
 }
 
-mkdirSync(join(PROJECT_ROOT, "data"), { recursive: true })
+mkdirSync(DATA_DIR, { recursive: true })
 
 const db = new Database(DB_PATH)
 initDb(db)
