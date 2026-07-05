@@ -17,11 +17,60 @@ import * as Layer from "effect/Layer"
 import * as PubSub from "effect/PubSub"
 import * as Queue from "effect/Queue"
 import * as Ref from "effect/Ref"
-import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync } from "fs"
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, watch } from "fs"
 
 import { findAccounts, initDb, runImport } from "./importer.js"
+
+export const WATCHER_DEBOUNCE_MS = 500
+
+export const makeWatcher = (
+  wowPath: string,
+  wakeQueue: Queue.Queue<void>,
+): Effect.Effect<void> =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      let timer: ReturnType<typeof setTimeout> | null = null
+      const watchers: import("fs").FSWatcher[] = []
+
+      const onEvent = () => {
+        if (timer !== null) clearTimeout(timer)
+        timer = setTimeout(() => {
+          timer = null
+          Effect.runFork(Queue.offer(wakeQueue, void 0))
+        }, WATCHER_DEBOUNCE_MS)
+      }
+
+      let accounts: { luaPath: string }[] = []
+      try {
+        accounts = findAccounts(wowPath)
+      } catch {
+        // wowPath not accessible — start with zero watchers
+      }
+
+      for (const { luaPath } of accounts) {
+        try {
+          const watcher = watch(luaPath, onEvent)
+          watcher.on("error", () => {})
+          watchers.push(watcher)
+        } catch {
+          // file not yet present — skip
+        }
+      }
+
+      return { watchers, getTimer: () => timer }
+    }),
+    ({ watchers, getTimer }) =>
+      Effect.sync(() => {
+        const t = getTimer()
+        if (t !== null) clearTimeout(t)
+        for (const w of watchers) w.close()
+      }),
+  ).pipe(
+    Effect.andThen(Effect.never),
+    Effect.scoped,
+    Effect.withLogSpan("Watcher"),
+  )
 
 const PROJECT_ROOT = join(import.meta.dirname, "..")
 const DB_PATH = join(PROJECT_ROOT, "data", "played.db")
@@ -183,7 +232,22 @@ const makeImportLoop = (
     Effect.withLogSpan("Import"),
   )
 
-  yield* Effect.repeat(tick, Schedule.spaced(Duration.seconds(intervalSeconds)))
+  const wakeQueue = yield* Queue.dropping<void>(1)
+
+  yield* Effect.forkDaemon(makeWatcher(wowPath, wakeQueue))
+
+  yield* Effect.forever(
+    tick.pipe(
+      Effect.andThen(
+        Effect.race(
+          Effect.sleep(Duration.seconds(intervalSeconds)),
+          Queue.take(wakeQueue).pipe(
+            Effect.tap(() => Effect.log("woken by file watcher")),
+          ),
+        ),
+      ),
+    ),
+  )
 })
 
 const program = Effect.gen(function* () {
