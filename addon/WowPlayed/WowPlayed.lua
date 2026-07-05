@@ -43,10 +43,8 @@ local function save()
 end
 
 local function snapshot()
-  local name, realm = UnitFullName("player")
-  if not realm or realm == "" then
-    realm = GetRealmName()
-  end
+  local name = UnitName("player")
+  local realm = GetRealmName()
   local _, classFilename = UnitClass("player")
   local _, race = UnitRace("player")
 
