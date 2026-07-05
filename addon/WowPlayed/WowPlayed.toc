@@ -1,0 +1,7 @@
+## Interface: 110107
+## Title: WowPlayed
+## Notes: Tracks per-character data for the wow-played explorer
+## Version: 1.0.0
+## SavedVariables: WowPlayedDB
+
+WowPlayed.lua
