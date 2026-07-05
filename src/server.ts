@@ -4,6 +4,7 @@ import { join } from "node:path"
 import * as HttpMiddleware from "@effect/platform/HttpMiddleware"
 import * as HttpRouter from "@effect/platform/HttpRouter"
 import * as HttpServer from "@effect/platform/HttpServer"
+import * as HttpServerRequest from "@effect/platform/HttpServerRequest"
 import * as HttpServerResponse from "@effect/platform/HttpServerResponse"
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
@@ -12,6 +13,8 @@ import * as Config from "effect/Config"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as PubSub from "effect/PubSub"
+import * as Queue from "effect/Queue"
 import * as Ref from "effect/Ref"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
@@ -58,7 +61,8 @@ const Import = Schema.Struct({
 
 const ServerLive = NodeHttpServer.layer(createServer, { port: PORT })
 
-const makeRouter = (readDb: Database.Database) => HttpRouter.empty.pipe(
+export const makeRouter = (readDb: Database.Database, notifyPub: PubSub.PubSub<void>) =>
+  HttpRouter.empty.pipe(
     HttpRouter.get(
       "/",
       HttpServerResponse.file(join(PUBLIC_DIR, "index.html")),
@@ -77,6 +81,27 @@ const makeRouter = (readDb: Database.Database) => HttpRouter.empty.pipe(
         const rows = readDb.prepare("SELECT * FROM imports ORDER BY imported_at DESC").all()
         const imports = Schema.decodeUnknownSync(Schema.Array(Import))(rows)
         return yield* HttpServerResponse.json(imports)
+      }),
+    ),
+    HttpRouter.get(
+      "/ws",
+      Effect.gen(function* () {
+        const socket = yield* Effect.orDie(HttpServerRequest.upgrade)
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const write = yield* socket.writer
+            const sub = yield* PubSub.subscribe(notifyPub)
+            yield* Effect.forkScoped(
+              Effect.forever(
+                Effect.flatMap(Queue.take(sub), () =>
+                  write(JSON.stringify({ type: "import_complete" })),
+                ),
+              ),
+            )
+            yield* socket.run(_ => Effect.void)
+          }),
+        )
+        return HttpServerResponse.empty()
       }),
     ),
   )
@@ -118,6 +143,7 @@ const makeImportLoop = (
   db: Database.Database,
   wowPath: string,
   intervalSeconds: number,
+  notifyPub: PubSub.PubSub<void>,
 ): Effect.Effect<void> => Effect.gen(function* () {
     const mtimeRef = yield* Ref.make(new Map<string, number>())
     const hasRunRef = yield* Ref.make(false)
@@ -140,6 +166,7 @@ const makeImportLoop = (
         )
         yield* Ref.set(mtimeRef, current)
         yield* Ref.set(hasRunRef, true)
+        yield* PubSub.publish(notifyPub, void 0)
       } else {
         yield* Effect.logTrace("Import: no changes")
       }
@@ -160,14 +187,19 @@ const program = Effect.gen(function* () {
   initDb(writeDb)
 
   const readDb = new Database(DB_PATH, { readonly: true })
-  const router = makeRouter(readDb)
+  const notifyPub = yield* PubSub.unbounded<void>()
+  const router = makeRouter(readDb, notifyPub)
   const app = router.pipe(
     HttpServer.serve(HttpMiddleware.logger),
     HttpServer.withLogAddress,
   )
 
-  yield* Effect.forkDaemon(makeImportLoop(writeDb, wowPath, intervalSeconds))
+  yield* Effect.forkDaemon(makeImportLoop(writeDb, wowPath, intervalSeconds, notifyPub))
   yield* Layer.launch(Layer.provide(app, ServerLive))
 })
 
-NodeRuntime.runMain(program)
+const isMain = process.argv[1] === new URL(import.meta.url).pathname
+
+if (isMain) {
+  NodeRuntime.runMain(program)
+}
