@@ -9,7 +9,9 @@
     "test": "vitest run --exclude '.claude/**'",
     "test:watch": "vitest --exclude '.claude/**'",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src --max-warnings 0"
+    "lint": "eslint src --max-warnings 0",
+    "build": "node esbuild.mjs",
+    "electron:dev": "node esbuild.mjs && electron dist/electron-main.cjs"
   },
   "dependencies": {
     "@effect/platform": "^0.96.0",
@@ -21,6 +23,8 @@
     "@effect/eslint-plugin": "^0.3.2",
     "@eslint/js": "^10.0.1",
     "@types/better-sqlite3": "^7.6.0",
+    "electron": "^41.10.0",
+    "esbuild": "^0.28.1",
     "eslint": "^10.6.0",
     "eslint-plugin-prefer-arrow": "^1.2.3",
     "eslint-plugin-simple-import-sort": "^13.0.0",
