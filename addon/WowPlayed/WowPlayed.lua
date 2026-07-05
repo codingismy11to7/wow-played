@@ -64,11 +64,10 @@ local function getGuildName()
   return name
 end
 
-local function getTitle()
+local function getNameWithTitle()
   local index = GetCurrentTitle()
   if not index or index == -1 then return nil end
-  local name = GetTitleName(index)
-  return name
+  return UnitPVPName("player")
 end
 
 local function getProfessions()
@@ -124,7 +123,7 @@ local function snapshot()
     timePlayed        = prevPlayed,
     achievementPoints = GetTotalAchievementPoints(),
     lastSeen          = GetServerTime(),
-    title             = getTitle(),
+    nameWithTitle     = getNameWithTitle(),
     honorLevel        = UnitHonorLevel("player"),
     hearthstone       = GetBindLocation(),
     professions       = getProfessions(),
@@ -245,7 +244,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
             timePlayed        = nil,
             achievementPoints = nil,
             lastSeen          = nil,
-            title             = nil,
+            nameWithTitle     = nil,
             honorLevel        = nil,
             hearthstone       = nil,
             professions       = nil,

@@ -17,7 +17,7 @@ export interface Character {
   gold: number | null
   achievementPoints: number | null
   lastSeen: string | null
-  title: string | null
+  nameWithTitle: string | null
   honorLevel: number | null
   hearthstone: string | null
   professions: string | null
@@ -98,7 +98,7 @@ export const parseWowPlayed = (content: string): Omit<Character, "account">[] =>
         lastSeen: typeof f["lastSeen"] === "number"
           ? new Date((f["lastSeen"] as number) * 1000).toISOString()
           : null,
-        title:       typeof f["title"] === "string" ? f["title"] : null,
+        nameWithTitle: typeof f["nameWithTitle"] === "string" ? f["nameWithTitle"] : null,
         honorLevel:  typeof f["honorLevel"] === "number" ? f["honorLevel"] : null,
         hearthstone: typeof f["hearthstone"] === "string" ? f["hearthstone"] : null,
         professions: parseProfessions(f["professions"]),
@@ -141,7 +141,7 @@ const CHARACTERS_COLUMNS = `
     gold INTEGER,
     achievement_points INTEGER,
     last_seen TEXT,
-    title TEXT,
+    name_with_title TEXT,
     honor_level INTEGER,
     hearthstone TEXT,
     professions TEXT`
@@ -187,7 +187,7 @@ export const runImport = (
 
   const insert = db.prepare(
     `INSERT INTO characters_new
-      (account, server, name, class, time_played, level, race, faction, spec, item_level, guild, gold, achievement_points, last_seen, title, honor_level, hearthstone, professions)
+      (account, server, name, class, time_played, level, race, faction, spec, item_level, guild, gold, achievement_points, last_seen, name_with_title, honor_level, hearthstone, professions)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
 
@@ -212,7 +212,7 @@ export const runImport = (
         c.gold,
         c.achievementPoints,
         c.lastSeen,
-        c.title,
+        c.nameWithTitle,
         c.honorLevel,
         c.hearthstone,
         c.professions,
