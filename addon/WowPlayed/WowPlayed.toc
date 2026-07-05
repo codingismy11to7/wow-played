@@ -1,4 +1,4 @@
-## Interface: 110107
+## Interface: 120007
 ## Title: WowPlayed
 ## Notes: Tracks per-character data for the wow-played explorer
 ## Version: 1.0.0

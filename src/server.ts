@@ -101,17 +101,22 @@ const collectMtimes = (wowPath: string): Map<string, number> => {
   return mtimes
 }
 
-const syncAddon = (wowPath: string): void => {
+const syncAddon = (wowPath: string): string[] => {
   const destDir = join(wowPath, "Interface", "AddOns", "WowPlayed")
   mkdirSync(destDir, { recursive: true })
+  const synced: string[] = []
   for (const file of readdirSync(ADDON_SOURCE_DIR)) {
     const src = join(ADDON_SOURCE_DIR, file)
     const dest = join(destDir, file)
     let destContent: string | null = null
     try { destContent = readFileSync(dest, "utf-8") } catch { /* not yet present */ }
     const srcContent = readFileSync(src, "utf-8")
-    if (srcContent !== destContent) copyFileSync(src, dest)
+    if (srcContent !== destContent) {
+      copyFileSync(src, dest)
+      synced.push(file)
+    }
   }
+  return synced
 }
 
 const makeImportLoop = (
@@ -123,9 +128,10 @@ const makeImportLoop = (
     const hasRunRef = yield* Ref.make(false)
 
     const tick = Effect.gen(function* () {
-      yield* Effect.try({ try: () => syncAddon(wowPath), catch: e => e }).pipe(
-        Effect.catchAll(e => Effect.logWarning("syncAddon failed", e)),
+      const synced = yield* Effect.try({ try: () => syncAddon(wowPath), catch: e => e }).pipe(
+        Effect.catchAll(e => Effect.logWarning("syncAddon failed", e).pipe(Effect.as([]))),
       )
+      if (synced.length > 0) yield* Effect.log(`Addon synced: ${synced.join(", ")}`)
       const prev = yield* Ref.get(mtimeRef)
       const current = collectMtimes(wowPath)
 
