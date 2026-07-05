@@ -17,6 +17,10 @@ export interface Character {
   gold: number | null
   achievementPoints: number | null
   lastSeen: string | null
+  title: string | null
+  honorLevel: number | null
+  hearthstone: string | null
+  professions: string | null
 }
 
 const extractBody = (content: string, from: number): string | null => {
@@ -56,6 +60,15 @@ const parseFields = (body: string): Record<string, string | number> => {
   return fields
 }
 
+const parseProfessions = (raw: unknown): string | null => {
+  if (typeof raw !== "string" || raw === "") return null
+  const entries = raw.split(";").filter(Boolean).map(entry => {
+    const [name, level, max] = entry.split(":")
+    return { name, level: parseInt(level, 10), max: parseInt(max, 10) }
+  })
+  return JSON.stringify(entries)
+}
+
 export const parseWowPlayed = (content: string): Omit<Character, "account">[] => {
   const results: Omit<Character, "account">[] = []
   const marker = "WowPlayedDB = {"
@@ -85,6 +98,10 @@ export const parseWowPlayed = (content: string): Omit<Character, "account">[] =>
         lastSeen: typeof f["lastSeen"] === "number"
           ? new Date((f["lastSeen"] as number) * 1000).toISOString()
           : null,
+        title:       typeof f["title"] === "string" ? f["title"] : null,
+        honorLevel:  typeof f["honorLevel"] === "number" ? f["honorLevel"] : null,
+        hearthstone: typeof f["hearthstone"] === "string" ? f["hearthstone"] : null,
+        professions: parseProfessions(f["professions"]),
       })
     }
   }
@@ -123,7 +140,11 @@ const CHARACTERS_COLUMNS = `
     guild TEXT,
     gold INTEGER,
     achievement_points INTEGER,
-    last_seen TEXT`
+    last_seen TEXT,
+    title TEXT,
+    honor_level INTEGER,
+    hearthstone TEXT,
+    professions TEXT`
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS characters (
@@ -166,8 +187,8 @@ export const runImport = (
 
   const insert = db.prepare(
     `INSERT INTO characters_new
-      (account, server, name, class, time_played, level, race, faction, spec, item_level, guild, gold, achievement_points, last_seen)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (account, server, name, class, time_played, level, race, faction, spec, item_level, guild, gold, achievement_points, last_seen, title, honor_level, hearthstone, professions)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
 
   const insertImport = db.prepare(
@@ -191,6 +212,10 @@ export const runImport = (
         c.gold,
         c.achievementPoints,
         c.lastSeen,
+        c.title,
+        c.honorLevel,
+        c.hearthstone,
+        c.professions,
       )
     }
     insertImport.run(luaPath, new Date().toISOString(), chars.length)

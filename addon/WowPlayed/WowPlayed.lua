@@ -12,6 +12,9 @@ frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("ACHIEVEMENT_EARNED")
 frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("CHARACTER_LIST_UPDATE")
+frame:RegisterEvent("PLAYER_TITLE_UPDATE")
+frame:RegisterEvent("HONOR_LEVEL_UPDATE")
+frame:RegisterEvent("SKILL_LINES_CHANGED")
 
 local RACE_DISPLAY = {
   BloodElf           = "Blood Elf",
@@ -61,6 +64,30 @@ local function getGuildName()
   return name
 end
 
+local function getTitle()
+  local index = GetCurrentTitle()
+  if not index or index == -1 then return nil end
+  local name = GetTitleName(index)
+  return name
+end
+
+local function getProfessions()
+  local prof1, prof2, archaeology, fishing, cooking = GetProfessions()
+  local result = {}
+  local slots = { prof1, prof2, archaeology, fishing, cooking }
+  for i = 1, 5 do
+    local idx = slots[i]
+    if idx then
+      local name, _, rank, maxRank = GetProfessionInfo(idx)
+      if name then
+        result[#result + 1] = name .. ":" .. rank .. ":" .. maxRank
+      end
+    end
+  end
+  if #result == 0 then return nil end
+  return table.concat(result, ";")
+end
+
 local function save()
   if not currentChar then return end
   local realm = currentChar.realm
@@ -84,19 +111,23 @@ local function snapshot()
   end
 
   currentChar = {
-    name             = name,
-    realm            = realm,
-    class            = classFilename,
-    race             = race,
-    faction          = faction,
-    level            = UnitLevel("player"),
-    spec             = getSpecName(),
-    itemLevel        = getEquippedIlvl(),
-    guild            = getGuildName(),
-    gold             = GetMoney(),
-    timePlayed       = prevPlayed,
+    name              = name,
+    realm             = realm,
+    class             = classFilename,
+    race              = race,
+    faction           = faction,
+    level             = UnitLevel("player"),
+    spec              = getSpecName(),
+    itemLevel         = getEquippedIlvl(),
+    guild             = getGuildName(),
+    gold              = GetMoney(),
+    timePlayed        = prevPlayed,
     achievementPoints = GetTotalAchievementPoints(),
-    lastSeen         = GetServerTime(),
+    lastSeen          = GetServerTime(),
+    title             = getTitle(),
+    honorLevel        = UnitHonorLevel("player"),
+    hearthstone       = GetBindLocation(),
+    professions       = getProfessions(),
   }
   save()
 end
@@ -151,10 +182,32 @@ frame:SetScript("OnEvent", function(self, event, ...)
       save()
     end
 
+  elseif event == "PLAYER_TITLE_UPDATE" then
+    if currentChar then
+      currentChar.title = getTitle()
+      currentChar.lastSeen = GetServerTime()
+      save()
+    end
+
+  elseif event == "HONOR_LEVEL_UPDATE" then
+    if currentChar then
+      currentChar.honorLevel = UnitHonorLevel("player")
+      currentChar.lastSeen = GetServerTime()
+      save()
+    end
+
+  elseif event == "SKILL_LINES_CHANGED" then
+    if currentChar then
+      currentChar.professions = getProfessions()
+      currentChar.lastSeen = GetServerTime()
+      save()
+    end
+
   elseif event == "PLAYER_LOGOUT" then
     if currentChar then
-      currentChar.level    = UnitLevel("player")
-      currentChar.lastSeen = GetServerTime()
+      currentChar.level       = UnitLevel("player")
+      currentChar.hearthstone = GetBindLocation()
+      currentChar.lastSeen    = GetServerTime()
       save()
     end
     if ticker then
@@ -179,19 +232,23 @@ frame:SetScript("OnEvent", function(self, event, ...)
           -- factionGroup: 0 = Horde, 1 = Alliance
           local faction = info.factionGroup == 1 and "Alliance" or "Horde"
           WowPlayedDB[realm][name] = {
-            name             = name,
-            realm            = realm,
-            class            = info.classFilename,
-            race             = RACE_DISPLAY[info.raceFilename] or info.raceFilename,
-            faction          = faction,
-            level            = info.experienceLevel,
-            spec             = nil,
-            itemLevel        = nil,
-            guild            = nil,
-            gold             = nil,
-            timePlayed       = nil,
+            name              = name,
+            realm             = realm,
+            class             = info.classFilename,
+            race              = RACE_DISPLAY[info.raceFilename] or info.raceFilename,
+            faction           = faction,
+            level             = info.experienceLevel,
+            spec              = nil,
+            itemLevel         = nil,
+            guild             = nil,
+            gold              = nil,
+            timePlayed        = nil,
             achievementPoints = nil,
-            lastSeen         = nil,
+            lastSeen          = nil,
+            title             = nil,
+            honorLevel        = nil,
+            hearthstone       = nil,
+            professions       = nil,
           }
         else
           -- Update level if char select shows a higher value
