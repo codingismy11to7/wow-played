@@ -18,7 +18,7 @@ console.log(`WoW path: ${wowPath}`)
 
 const accounts = findAccounts(wowPath)
 if (accounts.length === 0) {
-  console.error("No AccountPlayed.lua files found. Is the path correct?")
+  console.error("No WowPlayed.lua files found. Is the addon installed and the path correct?")
   process.exit(1)
 }
 
