@@ -203,8 +203,11 @@ const makeImportLoop = (
 ): Effect.Effect<void> => Effect.gen(function* () {
   const mtimeRef = yield* Ref.make(new Map<string, number>())
   const hasRunRef = yield* Ref.make(false)
+  const wokeByWatcherRef = yield* Ref.make(false)
 
   const tick = Effect.gen(function* () {
+    const woke = yield* Ref.getAndSet(wokeByWatcherRef, false)
+    if (woke) yield* Effect.log("woken by file watcher")
     const synced = yield* Effect.try({ try: () => syncAddon(wowPath), catch: e => e }).pipe(
       Effect.catchAll(e => Effect.logWarning("syncAddon failed", e).pipe(Effect.as([]))),
     )
@@ -242,7 +245,7 @@ const makeImportLoop = (
         Effect.race(
           Effect.sleep(Duration.seconds(intervalSeconds)),
           Queue.take(wakeQueue).pipe(
-            Effect.tap(() => Effect.log("woken by file watcher")),
+            Effect.tap(() => Ref.set(wokeByWatcherRef, true)),
           ),
         ),
       ),
