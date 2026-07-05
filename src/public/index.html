@@ -110,6 +110,7 @@
     .armory-link:hover { color: #ffd100; text-decoration: underline; }
     .char-sub { display: block; font-size: 0.75rem; color: #555; margin-top: 1px; }
     .guild-name { color: #00ff96; }
+    .char-name-group { display: inline-block; vertical-align: top; }
     .faction-alliance { color: #4db3ff; }
     .faction-horde { color: #e8544a; }
     .table-footer { padding: 0.75rem; color: #666; font-size: 0.85rem; }
@@ -374,9 +375,9 @@ function renderTable() {
     const displayName = escapeHtml(getDisplayText(c));
     const sub = [c.faction, c.race].filter(Boolean);
     const subHtml = sub.length ? `<span class="char-sub"><span class="${factionClass(c.faction)}">${sub[0]}</span>${sub[1] ? ' ' + sub[1] : ''}</span>` : '';
-    const guildHtml = c.guild ? `<span class="char-sub guild-name">${escapeHtml(c.guild)}</span>` : '';
+    const guildHtml = c.guild ? `<span class="char-sub guild-name">&lt;${escapeHtml(c.guild)}&gt;</span>` : '';
     return `<tr>
-    <td><span class="class-dot" style="background:${CLASS_COLORS[c.class]}"></span><a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="armory-link">${displayName}</a>${subHtml}${guildHtml}</td>
+    <td><span class="class-dot" style="background:${CLASS_COLORS[c.class]}"></span><span class="char-name-group"><a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="armory-link">${displayName}</a>${guildHtml}${subHtml}</span></td>
     <td>${c.server}</td>
     <td style="color:${CLASS_COLORS[c.class]}">${CLASS_NAMES[c.class] || c.class}</td>
     <td class="time-cell">${c.level ?? '—'}</td>
