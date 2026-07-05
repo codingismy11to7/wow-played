@@ -112,6 +112,7 @@ local function snapshot()
   currentChar = {
     name              = name,
     realm             = realm,
+    region            = GetCurrentRegionName(),
     class             = classFilename,
     race              = race,
     faction           = faction,
@@ -233,6 +234,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
           WowPlayedDB[realm][name] = {
             name              = name,
             realm             = realm,
+            region            = GetCurrentRegionName(),
             class             = info.classFilename,
             race              = RACE_DISPLAY[info.raceFilename] or info.raceFilename,
             faction           = faction,

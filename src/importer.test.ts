@@ -191,6 +191,7 @@ describe("parseWowPlayed", () => {
 \t\t\t["name"] = "Thrall",
 \t\t\t["race"] = "Orc",
 \t\t\t["realm"] = "Area 52",
+\t\t\t["region"] = "US",
 \t\t\t["spec"] = "Elemental",
 \t\t\t["timePlayed"] = 86400,
 \t\t},
@@ -212,6 +213,7 @@ describe("parseWowPlayed", () => {
     expect(c.timePlayed).toBe(86400)
     expect(c.achievementPoints).toBe(5000)
     expect(c.lastSeen).toBe(new Date(1720000000 * 1000).toISOString())
+    expect(c.region).toBe("US")
   })
 
   it("parses a char-select-seeded entry (missing most fields)", () => {
@@ -330,5 +332,22 @@ describe("parseWowPlayed", () => {
     expect(results[0].honorLevel).toBeNull()
     expect(results[0].hearthstone).toBeNull()
     expect(results[0].professions).toBeNull()
+  })
+
+  it("parses region and returns null when absent", () => {
+    const withRegion = `WowPlayedDB = {
+\t["Stormrage"] = {
+\t\t["Thrall"] = { ["class"] = "SHAMAN", ["timePlayed"] = 100, ["region"] = "EU" },
+\t},
+}
+`
+    const withoutRegion = `WowPlayedDB = {
+\t["Stormrage"] = {
+\t\t["Thrall"] = { ["class"] = "SHAMAN", ["timePlayed"] = 100 },
+\t},
+}
+`
+    expect(parseWowPlayed(withRegion)[0].region).toBe("EU")
+    expect(parseWowPlayed(withoutRegion)[0].region).toBeNull()
   })
 })
