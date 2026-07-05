@@ -16,6 +16,9 @@ await build({
   entryPoints: ["src/server.ts"],
   outfile: "dist/server.js",
   format: "esm",
+  banner: {
+    js: "import { createRequire } from 'module'; const require = createRequire(import.meta.url);",
+  },
 })
 
 await build({
