@@ -1,6 +1,6 @@
-import { readFileSync, readdirSync } from 'fs'
-import { join, dirname } from 'path'
-import Database from 'better-sqlite3'
+import Database from "better-sqlite3"
+import { readdirSync,readFileSync } from "fs"
+import { dirname,join } from "path"
 
 export interface Character {
   account: string
@@ -18,7 +18,7 @@ export interface Character {
   lastSeen: string | null
 }
 
-export function parseLua(content: string): { server: string; name: string; class: string; timePlayed: number }[] {
+export const parseLua = (content: string): { server: string; name: string; class: string; timePlayed: number }[] => {
   const results: { server: string; name: string; class: string; timePlayed: number }[] = []
   const entryRegex = /\["([^"]+)"\]\s*=\s*\{([^}]+)\}/g
   const timeRegex = /\["time"\]\s*=\s*(\d+)/
@@ -32,7 +32,7 @@ export function parseLua(content: string): { server: string; name: string; class
     const classMatch = classRegex.exec(body)
     if (!timeMatch || !classMatch) continue
 
-    const dashIdx = key.indexOf('-')
+    const dashIdx = key.indexOf("-")
     if (dashIdx === -1) continue
 
     results.push({
@@ -47,9 +47,9 @@ export function parseLua(content: string): { server: string; name: string; class
 
 // Extracts a top-level WoW SavedVariables table as raw text, stopping at the
 // next top-level declaration. Only top-level vars are bare-word `Name = {`.
-export function sliceTopLevelTable(content: string, varName: string): string {
+export const sliceTopLevelTable = (content: string, varName: string): string => {
   const start = content.indexOf(`${varName} = {`)
-  if (start === -1) return ''
+  if (start === -1) return ""
   const rest = content.slice(start)
   const nextRel = rest.slice(1).search(/\n[A-Za-z_]\w* = \{/)
   return nextRel === -1 ? rest : rest.slice(0, nextRel + 1)
@@ -57,29 +57,27 @@ export function sliceTopLevelTable(content: string, varName: string): string {
 
 // AccountPlayed stores realm slugs ("Area52") while DataStore stores display
 // names ("Area 52"), so normalize away spaces/punctuation/case before joining.
-export const normalize = (s: string) => s.replace(/[^a-z0-9]/gi, '').toLowerCase()
+export const normalize = (s: string) => s.replace(/[^a-z0-9]/gi, "").toLowerCase()
 
-export function levelKey(server: string, name: string): string {
-  return `${normalize(server)} ${normalize(name)}`
-}
+export const levelKey = (server: string, name: string): string => `${normalize(server)} ${normalize(name)}`
 
-export function parseDataStore(savedVarsDir: string): {
+export const parseDataStore = (savedVarsDir: string): {
   levels: Map<string, number>
   serverNames: Map<string, string>
-} {
+} => {
   const levels = new Map<string, number>()
   const serverNames = new Map<string, string>()
 
   let coreContent: string
   let infoContent: string
   try {
-    coreContent = readFileSync(join(savedVarsDir, 'DataStore.lua'), 'utf-8')
-    infoContent = readFileSync(join(savedVarsDir, 'DataStore_Characters.lua'), 'utf-8')
+    coreContent = readFileSync(join(savedVarsDir, "DataStore.lua"), "utf-8")
+    infoContent = readFileSync(join(savedVarsDir, "DataStore_Characters.lua"), "utf-8")
   } catch {
     return { levels, serverNames }
   }
 
-  const idsBlock = sliceTopLevelTable(coreContent, 'DataStore_CharacterIDs')
+  const idsBlock = sliceTopLevelTable(coreContent, "DataStore_CharacterIDs")
   const byIndex = new Map<number, { server: string; name: string }>()
   const keyRegex = /\["Default\.([^."]+)\.([^"]*)"\]\s*=\s*(\d+)/g
   let km
@@ -88,7 +86,7 @@ export function parseDataStore(savedVarsDir: string): {
     serverNames.set(normalize(km[1]), km[1])
   }
 
-  const infoBlock = sliceTopLevelTable(infoContent, 'DataStore_Characters_Info')
+  const infoBlock = sliceTopLevelTable(infoContent, "DataStore_Characters_Info")
   const entryRegex = /\{([^{}]*)\}/g
   let idx = 0
   let em
@@ -105,18 +103,18 @@ export function parseDataStore(savedVarsDir: string): {
   return { levels, serverNames }
 }
 
-function extractBody(content: string, from: number): string | null {
+const extractBody = (content: string, from: number): string | null => {
   let depth = 1
   let i = from
   while (i < content.length && depth > 0) {
-    if (content[i] === '{') depth++
-    else if (content[i] === '}') depth--
+    if (content[i] === "{") depth++
+    else if (content[i] === "}") depth--
     i++
   }
   return depth === 0 ? content.slice(from, i - 1) : null
 }
 
-function iterateBlocks(body: string): { key: string; blockBody: string }[] {
+const iterateBlocks = (body: string): { key: string; blockBody: string }[] => {
   const results: { key: string; blockBody: string }[] = []
   const keyRegex = /\["([^"]+)"\]\s*=\s*\{/g
   let m: RegExpExecArray | null
@@ -130,7 +128,7 @@ function iterateBlocks(body: string): { key: string; blockBody: string }[] {
   return results
 }
 
-function parseFields(body: string): Record<string, string | number> {
+const parseFields = (body: string): Record<string, string | number> => {
   const fields: Record<string, string | number> = {}
   const strRegex = /\["([^"]+)"\]\s*=\s*"([^"]*)"/g
   let m: RegExpExecArray | null
@@ -142,9 +140,9 @@ function parseFields(body: string): Record<string, string | number> {
   return fields
 }
 
-export function parseWowPlayed(content: string): Omit<Character, 'account'>[] {
-  const results: Omit<Character, 'account'>[] = []
-  const marker = 'WowPlayedDB = {'
+export const parseWowPlayed = (content: string): Omit<Character, "account">[] => {
+  const results: Omit<Character, "account">[] = []
+  const marker = "WowPlayedDB = {"
   const start = content.indexOf(marker)
   if (start === -1) return results
   const dbBody = extractBody(content, start + marker.length)
@@ -153,22 +151,22 @@ export function parseWowPlayed(content: string): Omit<Character, 'account'>[] {
   for (const { key: realm, blockBody: realmBody } of iterateBlocks(dbBody)) {
     for (const { key: charName, blockBody: charBody } of iterateBlocks(realmBody)) {
       const f = parseFields(charBody)
-      const cls = typeof f['class'] === 'string' ? f['class'] : null
+      const cls = typeof f["class"] === "string" ? f["class"] : null
       if (!cls) continue
       results.push({
         name: charName,
         server: realm,
         class: cls,
-        timePlayed: typeof f['timePlayed'] === 'number' ? f['timePlayed'] : 0,
-        level: typeof f['level'] === 'number' ? f['level'] : null,
-        race: typeof f['race'] === 'string' ? f['race'] : null,
-        spec: typeof f['spec'] === 'string' ? f['spec'] : null,
-        itemLevel: typeof f['itemLevel'] === 'number' ? f['itemLevel'] : null,
-        guild: typeof f['guild'] === 'string' ? f['guild'] : null,
-        gold: typeof f['gold'] === 'number' ? f['gold'] : null,
-        achievementPoints: typeof f['achievementPoints'] === 'number' ? f['achievementPoints'] : null,
-        lastSeen: typeof f['lastSeen'] === 'number'
-          ? new Date((f['lastSeen'] as number) * 1000).toISOString()
+        timePlayed: typeof f["timePlayed"] === "number" ? f["timePlayed"] : 0,
+        level: typeof f["level"] === "number" ? f["level"] : null,
+        race: typeof f["race"] === "string" ? f["race"] : null,
+        spec: typeof f["spec"] === "string" ? f["spec"] : null,
+        itemLevel: typeof f["itemLevel"] === "number" ? f["itemLevel"] : null,
+        guild: typeof f["guild"] === "string" ? f["guild"] : null,
+        gold: typeof f["gold"] === "number" ? f["gold"] : null,
+        achievementPoints: typeof f["achievementPoints"] === "number" ? f["achievementPoints"] : null,
+        lastSeen: typeof f["lastSeen"] === "number"
+          ? new Date((f["lastSeen"] as number) * 1000).toISOString()
           : null,
       })
     }
@@ -176,14 +174,14 @@ export function parseWowPlayed(content: string): Omit<Character, 'account'>[] {
   return results
 }
 
-export function findAccounts(wowPath: string): { account: string; luaPath: string }[] {
-  const accountDir = join(wowPath, 'WTF', 'Account')
+export const findAccounts = (wowPath: string): { account: string; luaPath: string }[] => {
+  const accountDir = join(wowPath, "WTF", "Account")
   const entries = readdirSync(accountDir, { withFileTypes: true })
   const found: { account: string; luaPath: string }[] = []
 
   for (const entry of entries) {
     if (!entry.isDirectory()) continue
-    const luaPath = join(accountDir, entry.name, 'SavedVariables', 'AccountPlayed.lua')
+    const luaPath = join(accountDir, entry.name, "SavedVariables", "AccountPlayed.lua")
     try {
       readFileSync(luaPath)
       found.push({ account: entry.name, luaPath })
@@ -212,17 +210,17 @@ const SCHEMA = `
   );
 `
 
-export function initDb(db: Database.Database): void {
-  db.pragma('journal_mode=WAL')
+export const initDb = (db: Database.Database): void => {
+  db.pragma("journal_mode=WAL")
   db.exec(SCHEMA)
-  db.exec('DROP TABLE IF EXISTS characters_new; DROP TABLE IF EXISTS imports_new;')
+  db.exec("DROP TABLE IF EXISTS characters_new; DROP TABLE IF EXISTS imports_new;")
 }
 
-export function runImport(
+export const runImport = (
   wowPath: string,
   db: Database.Database,
-): { totalChars: number; accountCount: number } {
-  db.exec('DROP TABLE IF EXISTS characters_new; DROP TABLE IF EXISTS imports_new;')
+): { totalChars: number; accountCount: number } => {
+  db.exec("DROP TABLE IF EXISTS characters_new; DROP TABLE IF EXISTS imports_new;")
   const accounts = findAccounts(wowPath)
 
   db.exec(`
@@ -244,17 +242,17 @@ export function runImport(
   `)
 
   const insert = db.prepare(
-    'INSERT INTO characters_new (account, server, name, class, time_played, level) VALUES (?, ?, ?, ?, ?, ?)',
+    "INSERT INTO characters_new (account, server, name, class, time_played, level) VALUES (?, ?, ?, ?, ?, ?)",
   )
 
   let totalChars = 0
   for (const { account, luaPath } of accounts) {
-    const content = readFileSync(luaPath, 'utf-8')
+    const content = readFileSync(luaPath, "utf-8")
     const chars = parseLua(content)
     const { levels, serverNames } = parseDataStore(dirname(luaPath))
 
     let withLevel = 0
-    db.transaction((chars) => {
+    db.transaction(chars => {
       for (const c of chars) {
         const server = serverNames.get(normalize(c.server)) ?? c.server
         const level = levels.get(levelKey(server, c.name)) ?? null
@@ -264,13 +262,13 @@ export function runImport(
     })(chars)
 
     db.prepare(
-      'INSERT INTO imports_new (source_path, imported_at, character_count) VALUES (?, ?, ?)',
+      "INSERT INTO imports_new (source_path, imported_at, character_count) VALUES (?, ?, ?)",
     ).run(luaPath, new Date().toISOString(), chars.length)
 
     totalChars += chars.length
     const levelNote =
       levels.size === 0
-        ? ' (no DataStore/Altoholic level data)'
+        ? " (no DataStore/Altoholic level data)"
         : ` (${withLevel} with level)`
     console.log(`  [import] ${account}: ${chars.length} characters${levelNote}`)
   }
