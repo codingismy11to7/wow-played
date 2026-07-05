@@ -45,6 +45,7 @@ const Character = Schema.Struct({
   time_played: Schema.Number,
   level: Schema.NullOr(Schema.Number),
   race: Schema.NullOr(Schema.String),
+  faction: Schema.NullOr(Schema.String),
   spec: Schema.NullOr(Schema.String),
   item_level: Schema.NullOr(Schema.Number),
   guild: Schema.NullOr(Schema.String),

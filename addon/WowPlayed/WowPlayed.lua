@@ -13,6 +13,34 @@ frame:RegisterEvent("ACHIEVEMENT_EARNED")
 frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("CHARACTER_LIST_UPDATE")
 
+local RACE_DISPLAY = {
+  BloodElf           = "Blood Elf",
+  DarkIronDwarf      = "Dark Iron Dwarf",
+  Draenei            = "Draenei",
+  Dracthyr           = "Dracthyr",
+  Dwarf              = "Dwarf",
+  EarthenDwarf       = "Earthen",
+  Gnome              = "Gnome",
+  Goblin             = "Goblin",
+  HighmountainTauren = "Highmountain Tauren",
+  Human              = "Human",
+  KulTiran           = "Kul Tiran",
+  LightforgedDraenei = "Lightforged Draenei",
+  MagharOrc          = "Mag'har Orc",
+  Mechagnome         = "Mechagnome",
+  NightElf           = "Night Elf",
+  Nightborne         = "Nightborne",
+  Orc                = "Orc",
+  Pandaren           = "Pandaren",
+  Tauren             = "Tauren",
+  Troll              = "Troll",
+  Undead             = "Undead",
+  VoidElf            = "Void Elf",
+  Vulpera            = "Vulpera",
+  Worgen             = "Worgen",
+  ZandalariTroll     = "Zandalari Troll",
+}
+
 local currentChar = nil
 local ticker = nil
 
@@ -46,7 +74,8 @@ local function snapshot()
   local name = UnitName("player")
   local realm = GetRealmName()
   local _, classFilename = UnitClass("player")
-  local _, race = UnitRace("player")
+  local race = UnitRace("player")
+  local faction = UnitFactionGroup("player")
 
   -- Preserve existing timePlayed if we haven't received TIME_PLAYED_MSG yet
   local prevPlayed = 0
@@ -59,6 +88,7 @@ local function snapshot()
     realm            = realm,
     class            = classFilename,
     race             = race,
+    faction          = faction,
     level            = UnitLevel("player"),
     spec             = getSpecName(),
     itemLevel        = getEquippedIlvl(),
@@ -145,11 +175,14 @@ frame:SetScript("OnEvent", function(self, event, ...)
           WowPlayedDB[realm] = {}
         end
         if not WowPlayedDB[realm][name] then
+          -- factionGroup: 0 = Horde, 1 = Alliance
+          local faction = info.factionGroup == 1 and "Alliance" or "Horde"
           WowPlayedDB[realm][name] = {
             name             = name,
             realm            = realm,
             class            = info.classFilename,
-            race             = info.raceFilename,
+            race             = RACE_DISPLAY[info.raceFilename] or info.raceFilename,
+            faction          = faction,
             level            = info.experienceLevel,
             spec             = nil,
             itemLevel        = nil,
