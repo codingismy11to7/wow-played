@@ -263,6 +263,13 @@ function armoryUrl(c) {
   return `https://worldofwarcraft.blizzard.com/en-us/character/${ARMORY_REGION}/${realm}/${encodeURIComponent(c.name)}`;
 }
 
+function fmtProfessions(json) {
+  if (!json) return '—';
+  try {
+    return JSON.parse(json).map(p => `${escapeHtml(p.name)} (${p.level}/${p.max})`).join(', ');
+  } catch { return '—'; }
+}
+
 function fmtDate(iso) {
   if (!iso) return '—';
   return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -328,10 +335,10 @@ function showModal(c) {
         <div class="modal-field-label">Time Played</div>
         <div class="modal-field-value">${fmt(c.time_played ?? 0)}</div>
       </div>
-      ${c.professions ? `<div style="grid-column:1/-1">
+      <div style="grid-column:1/-1">
         <div class="modal-field-label">Professions</div>
-        <div class="modal-field-value">${escapeHtml(c.professions)}</div>
-      </div>` : ''}
+        <div class="modal-field-value">${fmtProfessions(c.professions)}</div>
+      </div>
       <div>
         <div class="modal-field-label">Last Seen</div>
         <div class="modal-field-value">${fmtDate(c.last_seen)}</div>
