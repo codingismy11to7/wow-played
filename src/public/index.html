@@ -114,6 +114,39 @@
     .faction-alliance { color: #4db3ff; }
     .faction-horde { color: #e8544a; }
     .table-footer { padding: 0.75rem; color: #666; font-size: 0.85rem; }
+    #modal-backdrop {
+      display: none; /* shown as display:flex by JS */
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+    }
+    #modal-dialog {
+      background: #1a1a2e;
+      border: 1px solid #2a2a4e;
+      border-radius: 8px;
+      padding: 1.5rem;
+      max-width: 480px;
+      width: 90%;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal-name { font-size: 1.3rem; font-weight: 700; color: #ffd100; }
+    .modal-sub { color: #888; font-size: 0.85rem; margin-bottom: 1rem; }
+    .modal-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .modal-field-label { color: #666; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .modal-field-value { color: #e0e0e0; font-size: 0.9rem; margin-top: 2px; }
+    .modal-footer { text-align: center; padding-top: 0.75rem; border-top: 1px solid #2a2a4e; }
+    .modal-armory-link { color: #ffd100; text-decoration: none; font-size: 0.85rem; }
+    .modal-armory-link:hover { text-decoration: underline; }
+    tbody tr { cursor: pointer; }
   </style>
 </head>
 <body>
@@ -155,6 +188,10 @@
     </table>
     <div class="table-footer" id="tableFooter"></div>
   </div>
+</div>
+
+<div id="modal-backdrop" aria-hidden="true">
+  <div id="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-char-name"></div>
 </div>
 
 <script>
@@ -226,7 +263,94 @@ function armoryUrl(c) {
   return `https://worldofwarcraft.blizzard.com/en-us/character/${ARMORY_REGION}/${realm}/${encodeURIComponent(c.name)}`;
 }
 
+function fmtDate(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function hideModal() {
+  const backdrop = document.getElementById('modal-backdrop');
+  backdrop.style.display = 'none';
+  backdrop.setAttribute('aria-hidden', 'true');
+  if (_modalTrigger) { _modalTrigger.focus(); _modalTrigger = null; }
+}
+
+function showModal(c) {
+  const faction = c.faction || '';
+  const race = c.race || '';
+  const sub = [faction, race].filter(Boolean).join(' ');
+  const displayName = escapeHtml(getDisplayText(c));
+  document.getElementById('modal-dialog').innerHTML = `
+    <button style="float:right;background:none;border:none;color:#888;font-size:1.2rem;cursor:pointer;padding:0;line-height:1" aria-label="Close">&times;</button>
+    <div class="modal-name" id="modal-char-name">
+      <span class="class-dot" style="background:${CLASS_COLORS[c.class]}"></span>
+      ${displayName}
+    </div>
+    <div class="modal-sub">${escapeHtml(c.server)}${sub ? ' &middot; ' + escapeHtml(sub) : ''}</div>
+    <div class="modal-grid">
+      <div>
+        <div class="modal-field-label">Class</div>
+        <div class="modal-field-value" style="color:${CLASS_COLORS[c.class]}">${CLASS_NAMES[c.class] || escapeHtml(c.class)}</div>
+      </div>
+      <div>
+        <div class="modal-field-label">Spec</div>
+        <div class="modal-field-value">${c.spec ? escapeHtml(c.spec) : '—'}</div>
+      </div>
+      <div>
+        <div class="modal-field-label">Level</div>
+        <div class="modal-field-value">${c.level ?? '—'}</div>
+      </div>
+      <div>
+        <div class="modal-field-label">Item Level</div>
+        <div class="modal-field-value">${c.item_level ?? '—'}</div>
+      </div>
+      <div>
+        <div class="modal-field-label">Guild</div>
+        <div class="modal-field-value">${c.guild ? escapeHtml(c.guild) : '—'}</div>
+      </div>
+      <div>
+        <div class="modal-field-label">Honor Level</div>
+        <div class="modal-field-value">${c.honor_level ?? '—'}</div>
+      </div>
+      <div>
+        <div class="modal-field-label">Gold</div>
+        <div class="modal-field-value">${fmtGold(c.gold)}</div>
+      </div>
+      <div>
+        <div class="modal-field-label">Achievements</div>
+        <div class="modal-field-value">${c.achievement_points != null ? c.achievement_points.toLocaleString() : '—'}</div>
+      </div>
+      <div>
+        <div class="modal-field-label">Hearthstone</div>
+        <div class="modal-field-value">${c.hearthstone ? escapeHtml(c.hearthstone) : '—'}</div>
+      </div>
+      <div>
+        <div class="modal-field-label">Time Played</div>
+        <div class="modal-field-value">${fmt(c.time_played ?? 0)}</div>
+      </div>
+      ${c.professions ? `<div style="grid-column:1/-1">
+        <div class="modal-field-label">Professions</div>
+        <div class="modal-field-value">${escapeHtml(c.professions)}</div>
+      </div>` : ''}
+      <div>
+        <div class="modal-field-label">Last Seen</div>
+        <div class="modal-field-value">${fmtDate(c.last_seen)}</div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="modal-armory-link">View on Armory ↗</a>
+    </div>
+  `;
+  const backdrop = document.getElementById('modal-backdrop');
+  backdrop.style.display = 'flex';
+  backdrop.setAttribute('aria-hidden', 'false');
+  const closeBtn = document.getElementById('modal-dialog').querySelector('button');
+  closeBtn?.addEventListener('click', hideModal);
+  closeBtn?.focus();
+}
+
 let all = [];
+let _modalTrigger = null;
 let sort = { key: 'time_played', desc: true };
 let classChart = null;
 let serverChart = null;
@@ -255,7 +379,32 @@ async function init() {
   document.querySelector('th[data-sort="time_played"] .si').textContent = ' \u25BC';
 
   document.getElementById('search').addEventListener('input', () => renderTable());
+
+  document.getElementById('modal-backdrop').addEventListener('click', e => {
+    if (e.target === document.getElementById('modal-backdrop')) hideModal();
+  });
 }
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideModal(); });
+
+document.getElementById('tbody').addEventListener('click', e => {
+  if (e.target.closest('a')) return;
+  const tr = e.target.closest('tr');
+  if (!tr) return;
+  const id = Number(tr.dataset.id);
+  const char = all.find(c => c.id === id);
+  if (char) { _modalTrigger = tr; showModal(char); }
+});
+
+document.getElementById('tbody').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const tr = e.target.closest('tr');
+  if (!tr) return;
+  e.preventDefault();
+  const id = Number(tr.dataset.id);
+  const char = all.find(c => c.id === id);
+  if (char) { _modalTrigger = tr; showModal(char); }
+});
 
 function renderSummary() {
   const total = all.reduce((s, c) => s + c.time_played, 0);
@@ -376,7 +525,7 @@ function renderTable() {
     const sub = [c.faction, c.race].filter(Boolean);
     const subHtml = sub.length ? `<span class="char-sub"><span class="${factionClass(c.faction)}">${sub[0]}</span>${sub[1] ? ' ' + sub[1] : ''}</span>` : '';
     const guildHtml = c.guild ? `<span class="char-sub guild-name">&lt;${escapeHtml(c.guild)}&gt;</span>` : '';
-    return `<tr>
+    return `<tr data-id="${c.id}" tabindex="0">
     <td><span class="class-dot" style="background:${CLASS_COLORS[c.class]}"></span><span class="char-name-group"><a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="armory-link">${displayName}</a>${guildHtml}${subHtml}</span></td>
     <td>${c.server}</td>
     <td style="color:${CLASS_COLORS[c.class]}">${CLASS_NAMES[c.class] || c.class}</td>
@@ -411,5 +560,6 @@ function connect() {
 init();
 connect();
 </script>
+
 </body>
 </html>
