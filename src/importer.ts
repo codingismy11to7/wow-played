@@ -8,10 +8,18 @@ export interface Character {
   name: string
   class: string
   timePlayed: number
+  level: number | null
+  race: string | null
+  spec: string | null
+  itemLevel: number | null
+  guild: string | null
+  gold: number | null
+  achievementPoints: number | null
+  lastSeen: string | null
 }
 
-export function parseLua(content: string): Omit<Character, 'account'>[] {
-  const results: Omit<Character, 'account'>[] = []
+export function parseLua(content: string): { server: string; name: string; class: string; timePlayed: number }[] {
+  const results: { server: string; name: string; class: string; timePlayed: number }[] = []
   const entryRegex = /\["([^"]+)"\]\s*=\s*\{([^}]+)\}/g
   const timeRegex = /\["time"\]\s*=\s*(\d+)/
   const classRegex = /\["class"\]\s*=\s*"([^"]+)"/
@@ -97,6 +105,77 @@ export function parseDataStore(savedVarsDir: string): {
   return { levels, serverNames }
 }
 
+function extractBody(content: string, from: number): string | null {
+  let depth = 1
+  let i = from
+  while (i < content.length && depth > 0) {
+    if (content[i] === '{') depth++
+    else if (content[i] === '}') depth--
+    i++
+  }
+  return depth === 0 ? content.slice(from, i - 1) : null
+}
+
+function iterateBlocks(body: string): { key: string; blockBody: string }[] {
+  const results: { key: string; blockBody: string }[] = []
+  const keyRegex = /\["([^"]+)"\]\s*=\s*\{/g
+  let m: RegExpExecArray | null
+  while ((m = keyRegex.exec(body)) !== null) {
+    const bodyStart = m.index + m[0].length
+    const blockBody = extractBody(body, bodyStart)
+    if (blockBody === null) continue
+    results.push({ key: m[1], blockBody })
+    keyRegex.lastIndex = bodyStart + blockBody.length + 1
+  }
+  return results
+}
+
+function parseFields(body: string): Record<string, string | number> {
+  const fields: Record<string, string | number> = {}
+  const strRegex = /\["([^"]+)"\]\s*=\s*"([^"]*)"/g
+  let m: RegExpExecArray | null
+  while ((m = strRegex.exec(body)) !== null) fields[m[1]] = m[2]
+  const numRegex = /\["([^"]+)"\]\s*=\s*(-?\d+(?:\.\d+)?)/g
+  while ((m = numRegex.exec(body)) !== null) {
+    if (!(m[1] in fields)) fields[m[1]] = parseFloat(m[2])
+  }
+  return fields
+}
+
+export function parseWowPlayed(content: string): Omit<Character, 'account'>[] {
+  const results: Omit<Character, 'account'>[] = []
+  const marker = 'WowPlayedDB = {'
+  const start = content.indexOf(marker)
+  if (start === -1) return results
+  const dbBody = extractBody(content, start + marker.length)
+  if (!dbBody) return results
+
+  for (const { key: realm, blockBody: realmBody } of iterateBlocks(dbBody)) {
+    for (const { key: charName, blockBody: charBody } of iterateBlocks(realmBody)) {
+      const f = parseFields(charBody)
+      const cls = typeof f['class'] === 'string' ? f['class'] : null
+      if (!cls) continue
+      results.push({
+        name: charName,
+        server: realm,
+        class: cls,
+        timePlayed: typeof f['timePlayed'] === 'number' ? f['timePlayed'] : 0,
+        level: typeof f['level'] === 'number' ? f['level'] : null,
+        race: typeof f['race'] === 'string' ? f['race'] : null,
+        spec: typeof f['spec'] === 'string' ? f['spec'] : null,
+        itemLevel: typeof f['itemLevel'] === 'number' ? f['itemLevel'] : null,
+        guild: typeof f['guild'] === 'string' ? f['guild'] : null,
+        gold: typeof f['gold'] === 'number' ? f['gold'] : null,
+        achievementPoints: typeof f['achievementPoints'] === 'number' ? f['achievementPoints'] : null,
+        lastSeen: typeof f['lastSeen'] === 'number'
+          ? new Date((f['lastSeen'] as number) * 1000).toISOString()
+          : null,
+      })
+    }
+  }
+  return results
+}
+
 export function findAccounts(wowPath: string): { account: string; luaPath: string }[] {
   const accountDir = join(wowPath, 'WTF', 'Account')
   const entries = readdirSync(accountDir, { withFileTypes: true })
@@ -175,7 +254,7 @@ export function runImport(
     const { levels, serverNames } = parseDataStore(dirname(luaPath))
 
     let withLevel = 0
-    db.transaction((chars: Omit<Character, 'account'>[]) => {
+    db.transaction((chars) => {
       for (const c of chars) {
         const server = serverNames.get(normalize(c.server)) ?? c.server
         const level = levels.get(levelKey(server, c.name)) ?? null
