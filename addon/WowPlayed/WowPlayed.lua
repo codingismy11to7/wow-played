@@ -12,7 +12,7 @@ frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("ACHIEVEMENT_EARNED")
 frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("CHARACTER_LIST_UPDATE")
-frame:RegisterEvent("PLAYER_TITLE_UPDATE")
+frame:RegisterEvent("UPDATE_SELECTED_TITLE")
 frame:RegisterEvent("HONOR_LEVEL_UPDATE")
 frame:RegisterEvent("SKILL_LINES_CHANGED")
 frame:RegisterEvent("PLAYER_GUILD_UPDATE")
@@ -183,7 +183,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
       save()
     end
 
-  elseif event == "PLAYER_TITLE_UPDATE" then
+  elseif event == "UPDATE_SELECTED_TITLE" then
     if currentChar then
       currentChar.title = getTitle()
       currentChar.lastSeen = GetServerTime()
