@@ -5,6 +5,7 @@ import * as HttpMiddleware from "@effect/platform/HttpMiddleware"
 import * as HttpRouter from "@effect/platform/HttpRouter"
 import * as HttpServer from "@effect/platform/HttpServer"
 import * as HttpServerRequest from "@effect/platform/HttpServerRequest"
+import { SocketCloseError } from "@effect/platform/Socket"
 import * as HttpServerResponse from "@effect/platform/HttpServerResponse"
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
@@ -99,7 +100,7 @@ export const makeRouter = (readDb: Database.Database, notifyPub: PubSub.PubSub<v
               ),
             )
             yield* socket.run(() => Effect.void)
-          }),
+          }).pipe(Effect.catchIf(SocketCloseError.isClean(code => code === 1001), () => Effect.void)),
         )
         return HttpServerResponse.empty()
       }),
