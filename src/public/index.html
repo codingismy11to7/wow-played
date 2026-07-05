@@ -108,6 +108,9 @@
     .th-num { text-align: right; }
     .armory-link { color: inherit; text-decoration: none; }
     .armory-link:hover { color: #ffd100; text-decoration: underline; }
+    .char-sub { display: block; font-size: 0.75rem; color: #555; margin-top: 1px; }
+    .faction-alliance { color: #4db3ff; }
+    .faction-horde { color: #e8544a; }
     .table-footer { padding: 0.75rem; color: #666; font-size: 0.85rem; }
   </style>
 </head>
@@ -332,7 +335,9 @@ function renderTable() {
     chars = chars.filter(c =>
       c.name.toLowerCase().includes(filter) ||
       c.server.toLowerCase().includes(filter) ||
-      (CLASS_NAMES[c.class] || c.class).toLowerCase().includes(filter)
+      (CLASS_NAMES[c.class] || c.class).toLowerCase().includes(filter) ||
+      (c.race || '').toLowerCase().includes(filter) ||
+      (c.faction || '').toLowerCase().includes(filter)
     );
   }
 
@@ -350,14 +355,19 @@ function renderTable() {
   });
 
   const tbody = document.getElementById('tbody');
-  tbody.innerHTML = chars.map(c => `<tr>
-    <td><span class="class-dot" style="background:${CLASS_COLORS[c.class]}"></span><a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="armory-link">${c.name}</a></td>
+  const factionClass = f => f === 'Alliance' ? 'faction-alliance' : f === 'Horde' ? 'faction-horde' : '';
+  tbody.innerHTML = chars.map(c => {
+    const sub = [c.faction, c.race].filter(Boolean);
+    const subHtml = sub.length ? `<span class="char-sub"><span class="${factionClass(c.faction)}">${sub[0]}</span>${sub[1] ? ' ' + sub[1] : ''}</span>` : '';
+    return `<tr>
+    <td><span class="class-dot" style="background:${CLASS_COLORS[c.class]}"></span><a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="armory-link">${c.name}</a>${subHtml}</td>
     <td>${c.server}</td>
     <td style="color:${CLASS_COLORS[c.class]}">${CLASS_NAMES[c.class] || c.class}</td>
     <td class="time-cell">${c.level ?? '—'}</td>
     <td class="time-cell">${fmtGold(c.gold)}</td>
     <td class="time-cell">${fmt(c.time_played)}</td>
-  </tr>`).join('');
+  </tr>`;
+  }).join('');
 
   const total = chars.reduce((s, c) => s + c.time_played, 0);
   const totalGold = chars.reduce((s, c) => s + (c.gold ?? 0), 0);

@@ -10,6 +10,7 @@ export interface Character {
   timePlayed: number
   level: number | null
   race: string | null
+  faction: string | null
   spec: string | null
   itemLevel: number | null
   guild: string | null
@@ -75,6 +76,7 @@ export const parseWowPlayed = (content: string): Omit<Character, "account">[] =>
         timePlayed: typeof f["timePlayed"] === "number" ? f["timePlayed"] : 0,
         level: typeof f["level"] === "number" ? f["level"] : null,
         race: typeof f["race"] === "string" ? f["race"] : null,
+        faction: typeof f["faction"] === "string" ? f["faction"] : null,
         spec: typeof f["spec"] === "string" ? f["spec"] : null,
         itemLevel: typeof f["itemLevel"] === "number" ? f["itemLevel"] : null,
         guild: typeof f["guild"] === "string" ? f["guild"] : null,
@@ -115,6 +117,7 @@ const CHARACTERS_COLUMNS = `
     time_played INTEGER NOT NULL,
     level INTEGER,
     race TEXT,
+    faction TEXT,
     spec TEXT,
     item_level INTEGER,
     guild TEXT,
@@ -163,8 +166,8 @@ export const runImport = (
 
   const insert = db.prepare(
     `INSERT INTO characters_new
-      (account, server, name, class, time_played, level, race, spec, item_level, guild, gold, achievement_points, last_seen)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (account, server, name, class, time_played, level, race, faction, spec, item_level, guild, gold, achievement_points, last_seen)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
 
   const insertImport = db.prepare(
@@ -181,6 +184,7 @@ export const runImport = (
         c.timePlayed,
         c.level,
         c.race,
+        c.faction,
         c.spec,
         c.itemLevel,
         c.guild,
