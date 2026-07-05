@@ -12,9 +12,9 @@ frame:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 frame:RegisterEvent("ACHIEVEMENT_EARNED")
 frame:RegisterEvent("PLAYER_LOGOUT")
 frame:RegisterEvent("CHARACTER_LIST_UPDATE")
-frame:RegisterEvent("PLAYER_TITLE_UPDATE")
 frame:RegisterEvent("HONOR_LEVEL_UPDATE")
 frame:RegisterEvent("SKILL_LINES_CHANGED")
+frame:RegisterEvent("PLAYER_GUILD_UPDATE")
 
 local RACE_DISPLAY = {
   BloodElf           = "Blood Elf",
@@ -182,13 +182,6 @@ frame:SetScript("OnEvent", function(self, event, ...)
       save()
     end
 
-  elseif event == "PLAYER_TITLE_UPDATE" then
-    if currentChar then
-      currentChar.title = getTitle()
-      currentChar.lastSeen = GetServerTime()
-      save()
-    end
-
   elseif event == "HONOR_LEVEL_UPDATE" then
     if currentChar then
       currentChar.honorLevel = UnitHonorLevel("player")
@@ -199,6 +192,13 @@ frame:SetScript("OnEvent", function(self, event, ...)
   elseif event == "SKILL_LINES_CHANGED" then
     if currentChar then
       currentChar.professions = getProfessions()
+      currentChar.lastSeen = GetServerTime()
+      save()
+    end
+
+  elseif event == "PLAYER_GUILD_UPDATE" then
+    if currentChar then
+      currentChar.guild    = getGuildName()
       currentChar.lastSeen = GetServerTime()
       save()
     end
