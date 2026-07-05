@@ -23,7 +23,7 @@
     "@effect/eslint-plugin": "^0.3.2",
     "@eslint/js": "^10.0.1",
     "@types/better-sqlite3": "^7.6.0",
-    "electron": "^43.0.0",
+    "electron": "^41.10.0",
     "esbuild": "^0.28.1",
     "eslint": "^10.6.0",
     "eslint-plugin-prefer-arrow": "^1.2.3",

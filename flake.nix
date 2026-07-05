@@ -20,7 +20,7 @@
         version = (builtins.fromJSON (builtins.readFile ./package.json)).version;
         src = ./.;
         # Update with: nix run nixpkgs#prefetch-npm-deps -- package-lock.json
-        npmDepsHash = "sha256-H4mGhis3t0/IRppZ3eBzJhO4yuAN2g0BJZNM1pRCbfs=";
+        npmDepsHash = "sha256-3bP1kJC4TkFeLKGVBFup3ZZG8BrEgWOTl2j2aF+Je+Q=";
 
         nativeBuildInputs = [ pkgs.python3 pkgs.pkg-config pkgs.makeWrapper ];
 
