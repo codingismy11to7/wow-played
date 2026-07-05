@@ -3,7 +3,7 @@ import Database from 'better-sqlite3'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { parseLua, sliceTopLevelTable, initDb, runImport } from './importer.js'
+import { parseLua, sliceTopLevelTable, initDb, runImport, parseWowPlayed } from './importer.js'
 
 describe('parseLua', () => {
   it('parses a character entry', () => {
@@ -135,5 +135,127 @@ describe('runImport', () => {
     const rows = db.prepare('SELECT time_played FROM characters').all() as { time_played: number }[]
     expect(rows).toHaveLength(1)
     expect(rows[0].time_played).toBe(200)
+  })
+})
+
+describe('parseWowPlayed', () => {
+  it('returns empty array when WowPlayedDB is absent', () => {
+    expect(parseWowPlayed('')).toEqual([])
+    expect(parseWowPlayed('SomeOtherVar = {}')).toEqual([])
+  })
+
+  it('parses a fully-populated character entry', () => {
+    const lua = `WowPlayedDB = {
+\t["Area 52"] = {
+\t\t["Thrall"] = {
+\t\t\t["achievementPoints"] = 5000,
+\t\t\t["class"] = "SHAMAN",
+\t\t\t["gold"] = 1234567,
+\t\t\t["guild"] = "Some Guild",
+\t\t\t["itemLevel"] = 639,
+\t\t\t["lastSeen"] = 1720000000,
+\t\t\t["level"] = 80,
+\t\t\t["name"] = "Thrall",
+\t\t\t["race"] = "Orc",
+\t\t\t["realm"] = "Area 52",
+\t\t\t["spec"] = "Elemental",
+\t\t\t["timePlayed"] = 86400,
+\t\t},
+\t},
+}
+`
+    const results = parseWowPlayed(lua)
+    expect(results).toHaveLength(1)
+    const c = results[0]
+    expect(c.name).toBe('Thrall')
+    expect(c.server).toBe('Area 52')
+    expect(c.class).toBe('SHAMAN')
+    expect(c.race).toBe('Orc')
+    expect(c.level).toBe(80)
+    expect(c.spec).toBe('Elemental')
+    expect(c.itemLevel).toBe(639)
+    expect(c.guild).toBe('Some Guild')
+    expect(c.gold).toBe(1234567)
+    expect(c.timePlayed).toBe(86400)
+    expect(c.achievementPoints).toBe(5000)
+    expect(c.lastSeen).toBe(new Date(1720000000 * 1000).toISOString())
+  })
+
+  it('parses a char-select-seeded entry (missing most fields)', () => {
+    const lua = `WowPlayedDB = {
+\t["Stormrage"] = {
+\t\t["Jaina"] = {
+\t\t\t["class"] = "MAGE",
+\t\t\t["level"] = 70,
+\t\t\t["name"] = "Jaina",
+\t\t\t["race"] = "Human",
+\t\t\t["realm"] = "Stormrage",
+\t\t},
+\t},
+}
+`
+    const results = parseWowPlayed(lua)
+    expect(results).toHaveLength(1)
+    const c = results[0]
+    expect(c.name).toBe('Jaina')
+    expect(c.timePlayed).toBe(0)
+    expect(c.spec).toBeNull()
+    expect(c.guild).toBeNull()
+    expect(c.gold).toBeNull()
+    expect(c.lastSeen).toBeNull()
+  })
+
+  it('skips entries missing class', () => {
+    const lua = `WowPlayedDB = {
+\t["Realm"] = {
+\t\t["Bob"] = {
+\t\t\t["level"] = 10,
+\t\t},
+\t},
+}
+`
+    expect(parseWowPlayed(lua)).toHaveLength(0)
+  })
+
+  it('parses multiple realms and multiple characters', () => {
+    const lua = `WowPlayedDB = {
+\t["Area 52"] = {
+\t\t["Thrall"] = {
+\t\t\t["class"] = "SHAMAN",
+\t\t\t["timePlayed"] = 100,
+\t\t},
+\t\t["Garrosh"] = {
+\t\t\t["class"] = "WARRIOR",
+\t\t\t["timePlayed"] = 200,
+\t\t},
+\t},
+\t["Stormrage"] = {
+\t\t["Jaina"] = {
+\t\t\t["class"] = "MAGE",
+\t\t\t["timePlayed"] = 300,
+\t\t},
+\t},
+}
+`
+    const results = parseWowPlayed(lua)
+    expect(results).toHaveLength(3)
+    const thrall = results.find(c => c.name === 'Thrall')
+    expect(thrall?.server).toBe('Area 52')
+    expect(thrall?.timePlayed).toBe(100)
+  })
+
+  it('handles realm names with spaces and apostrophes as keys', () => {
+    const lua = `WowPlayedDB = {
+\t["Kel'Thuzad"] = {
+\t\t["Arthas"] = {
+\t\t\t["class"] = "DEATHKNIGHT",
+\t\t\t["timePlayed"] = 999,
+\t\t},
+\t},
+}
+`
+    const results = parseWowPlayed(lua)
+    expect(results).toHaveLength(1)
+    expect(results[0].server).toBe("Kel'Thuzad")
   })
 })
