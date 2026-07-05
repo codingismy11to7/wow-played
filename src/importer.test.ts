@@ -109,6 +109,38 @@ describe("runImport", () => {
     expect(rows[0].name).toBe("Arthas")
   })
 
+  it("stores title, honor level, hearthstone, and professions", () => {
+    const wowPath = mkdtempSync(join(tmpdir(), "wow-newfields-"))
+    const accountDir = join(wowPath, "WTF", "Account", "TESTACCT", "SavedVariables")
+    mkdirSync(accountDir, { recursive: true })
+    writeFileSync(
+      join(accountDir, "WowPlayed.lua"),
+      `WowPlayedDB = {
+\t["Stormrage"] = {
+\t\t["Thrall"] = {
+\t\t\t["class"] = "SHAMAN",
+\t\t\t["timePlayed"] = 86400,
+\t\t\t["title"] = "Champion %s",
+\t\t\t["honorLevel"] = 150,
+\t\t\t["hearthstone"] = "Orgrimmar",
+\t\t\t["professions"] = "Mining:450:450",
+\t\t},
+\t},
+}
+`,
+    )
+    const db = new Database(":memory:")
+    initDb(db)
+    runImport(wowPath, db)
+    const rows = db
+      .prepare("SELECT title, honor_level, hearthstone, professions FROM characters")
+      .all() as { title: string | null; honor_level: number | null; hearthstone: string | null; professions: string | null }[]
+    expect(rows[0].title).toBe("Champion %s")
+    expect(rows[0].honor_level).toBe(150)
+    expect(rows[0].hearthstone).toBe("Orgrimmar")
+    expect(JSON.parse(rows[0].professions!)).toEqual([{ name: "Mining", level: 450, max: 450 }])
+  })
+
   it("replaces all characters on second import (atomic swap)", () => {
     const wowPath = mkdtempSync(join(tmpdir(), "wow-"))
     const accountDir = join(wowPath, "WTF", "Account", "TESTACCT", "SavedVariables")
@@ -258,5 +290,45 @@ describe("parseWowPlayed", () => {
     const results = parseWowPlayed(lua)
     expect(results).toHaveLength(1)
     expect(results[0].server).toBe("Kel'Thuzad")
+  })
+
+  it("parses title, honor level, hearthstone, and professions", () => {
+    const lua = `WowPlayedDB = {
+\t["Stormrage"] = {
+\t\t["Thrall"] = {
+\t\t\t["class"] = "SHAMAN",
+\t\t\t["timePlayed"] = 86400,
+\t\t\t["title"] = "Champion %s",
+\t\t\t["honorLevel"] = 150,
+\t\t\t["hearthstone"] = "Orgrimmar",
+\t\t\t["professions"] = "Mining:450:450;Herbalism:350:450",
+\t\t},
+\t},
+}
+`
+    const results = parseWowPlayed(lua)
+    expect(results).toHaveLength(1)
+    const c = results[0]
+    expect(c.title).toBe("Champion %s")
+    expect(c.honorLevel).toBe(150)
+    expect(c.hearthstone).toBe("Orgrimmar")
+    expect(c.professions).toBe("[{\"name\":\"Mining\",\"level\":450,\"max\":450},{\"name\":\"Herbalism\",\"level\":350,\"max\":450}]")
+  })
+
+  it("returns null for missing title, honor level, hearthstone, and professions", () => {
+    const lua = `WowPlayedDB = {
+\t["Stormrage"] = {
+\t\t["Arthas"] = {
+\t\t\t["class"] = "DEATHKNIGHT",
+\t\t\t["timePlayed"] = 500,
+\t\t},
+\t},
+}
+`
+    const results = parseWowPlayed(lua)
+    expect(results[0].title).toBeNull()
+    expect(results[0].honorLevel).toBeNull()
+    expect(results[0].hearthstone).toBeNull()
+    expect(results[0].professions).toBeNull()
   })
 })
