@@ -143,7 +143,7 @@
           <th data-sort="name">Name <span class="si"></span></th>
           <th data-sort="server">Server <span class="si"></span></th>
           <th data-sort="class">Class <span class="si"></span></th>
-          <th data-sort="level" class="th-num">Level <span class="si"></span></th>
+          <th data-sort="level" class="th-num">Level (ilvl) <span class="si"></span></th>
           <th data-sort="gold" class="th-num">Gold <span class="si"></span></th>
           <th data-sort="time_played" class="th-num">Time Played <span class="si"></span></th>
         </tr>
@@ -363,7 +363,7 @@ function renderTable() {
     <td><span class="class-dot" style="background:${CLASS_COLORS[c.class]}"></span><a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="armory-link">${c.name}</a>${subHtml}</td>
     <td>${c.server}</td>
     <td style="color:${CLASS_COLORS[c.class]}">${CLASS_NAMES[c.class] || c.class}</td>
-    <td class="time-cell">${c.level ?? '—'}</td>
+    <td class="time-cell">${c.level ?? '—'}${c.item_level != null ? ` <span style="color:#555">(${c.item_level})</span>` : ''}</td>
     <td class="time-cell">${fmtGold(c.gold)}</td>
     <td class="time-cell">${fmt(c.time_played)}</td>
   </tr>`;
