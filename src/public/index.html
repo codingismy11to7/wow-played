@@ -257,10 +257,13 @@ function fmt(s) {
   return `${m}m`;
 }
 
-const ARMORY_REGION = 'us';
+const ARMORY_LOCALE = { US: 'en-us', EU: 'en-gb', KR: 'ko-kr', TW: 'zh-tw' };
 function armoryUrl(c) {
+  const region = (c.region || 'US').toUpperCase();
+  if (region === 'CN') return null;
+  const locale = ARMORY_LOCALE[region] || 'en-us';
   const realm = c.server.toLowerCase().replace(/'/g, '').replace(/\s+/g, '-');
-  return `https://worldofwarcraft.blizzard.com/en-us/character/${ARMORY_REGION}/${realm}/${encodeURIComponent(c.name)}`;
+  return `https://worldofwarcraft.blizzard.com/${locale}/character/${region.toLowerCase()}/${realm}/${encodeURIComponent(c.name)}`;
 }
 
 function fmtProfessions(json) {
@@ -345,7 +348,7 @@ function showModal(c) {
       </div>
     </div>
     <div class="modal-footer">
-      <a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="modal-armory-link">View on Armory ↗</a>
+      ${armoryUrl(c) ? `<a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="modal-armory-link">View on Armory ↗</a>` : ''}
     </div>
   `;
   const backdrop = document.getElementById('modal-backdrop');
@@ -533,7 +536,7 @@ function renderTable() {
     const subHtml = sub.length ? `<span class="char-sub"><span class="${factionClass(c.faction)}">${sub[0]}</span>${sub[1] ? ' ' + sub[1] : ''}</span>` : '';
     const guildHtml = c.guild ? `<span class="char-sub guild-name">&lt;${escapeHtml(c.guild)}&gt;</span>` : '';
     return `<tr data-id="${c.id}" tabindex="0">
-    <td><span class="class-dot" style="background:${CLASS_COLORS[c.class]}"></span><span class="char-name-group"><a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="armory-link">${displayName}</a>${guildHtml}${subHtml}</span></td>
+    <td><span class="class-dot" style="background:${CLASS_COLORS[c.class]}"></span><span class="char-name-group">${armoryUrl(c) ? `<a href="${armoryUrl(c)}" target="_blank" rel="noopener" class="armory-link">${displayName}</a>` : escapeHtml(getDisplayText(c))}${guildHtml}${subHtml}</span></td>
     <td>${c.server}</td>
     <td style="color:${CLASS_COLORS[c.class]}">${CLASS_NAMES[c.class] || c.class}</td>
     <td class="time-cell">${c.level ?? '—'}</td>

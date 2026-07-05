@@ -91,6 +91,7 @@ const Character = Schema.Struct({
   server: Schema.String,
   name: Schema.String,
   class: Schema.String,
+  region: Schema.NullOr(Schema.String),
   time_played: Schema.Number,
   level: Schema.NullOr(Schema.Number),
   race: Schema.NullOr(Schema.String),

@@ -7,6 +7,7 @@ export interface Character {
   server: string
   name: string
   class: string
+  region: string | null
   timePlayed: number
   level: number | null
   race: string | null
@@ -86,6 +87,7 @@ export const parseWowPlayed = (content: string): Omit<Character, "account">[] =>
         name: charName,
         server: realm,
         class: cls,
+        region: typeof f["region"] === "string" ? f["region"] : null,
         timePlayed: typeof f["timePlayed"] === "number" ? f["timePlayed"] : 0,
         level: typeof f["level"] === "number" ? f["level"] : null,
         race: typeof f["race"] === "string" ? f["race"] : null,
@@ -131,6 +133,7 @@ const CHARACTERS_COLUMNS = `
     server TEXT NOT NULL,
     name TEXT NOT NULL,
     class TEXT NOT NULL,
+    region TEXT,
     time_played INTEGER NOT NULL,
     level INTEGER,
     race TEXT,
@@ -187,8 +190,8 @@ export const runImport = (
 
   const insert = db.prepare(
     `INSERT INTO characters_new
-      (account, server, name, class, time_played, level, race, faction, spec, item_level, guild, gold, achievement_points, last_seen, name_with_title, honor_level, hearthstone, professions)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (account, server, name, class, region, time_played, level, race, faction, spec, item_level, guild, gold, achievement_points, last_seen, name_with_title, honor_level, hearthstone, professions)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
 
   const insertImport = db.prepare(
@@ -202,6 +205,7 @@ export const runImport = (
         c.server,
         c.name,
         c.class,
+        c.region,
         c.timePlayed,
         c.level,
         c.race,
