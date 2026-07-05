@@ -266,6 +266,8 @@ const RACE_COLORS = {
   'Earthen':              '#9B8B6B',
 };
 
+const FACTION_COLORS = { 'Alliance': '#4db3ff', 'Horde': '#e8544a' };
+
 function escapeHtml(s) {
   const div = document.createElement('div');
   div.textContent = s;
@@ -564,7 +566,6 @@ function renderFactionChart() {
   const byFaction = {};
   all.forEach(c => { if (c.faction) byFaction[c.faction] = (byFaction[c.faction] || 0) + c.time_played; });
   const sorted = Object.entries(byFaction).sort((a, b) => b[1] - a[1]);
-  const FACTION_COLORS = { 'Alliance': '#4db3ff', 'Horde': '#e8544a' };
 
   if (factionChart) factionChart.destroy();
   factionChart = new Chart(document.getElementById('factionChart'), {
