@@ -73,7 +73,12 @@
           gnumake
           gcc
           pkg-config
+          electron
         ];
+        # For `npm run electron:dev`: the prebuilt npm electron binary can't load
+        # its libs on NixOS. nixpkgs' electron (above) is on PATH, and this makes
+        # the npm `electron` shim (if the package is installed) use it too.
+        ELECTRON_OVERRIDE_DIST_PATH = "${pkgs.electron}/bin";
       };
     };
 }
