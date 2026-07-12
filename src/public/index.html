@@ -148,6 +148,41 @@
     .modal-armory-link { color: #ffd100; text-decoration: none; font-size: 0.85rem; }
     .modal-armory-link:hover { text-decoration: underline; }
     tbody tr { cursor: pointer; }
+
+    .chart-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+    .chart-card-head h2 { margin-bottom: 0; }
+    .chart-expand {
+      background: none; border: none; color: #666; cursor: pointer;
+      font-size: 1.1rem; line-height: 1; padding: 0.15rem 0.35rem; border-radius: 4px;
+    }
+    .chart-expand:hover { color: #ffd100; }
+
+    #chart-modal-backdrop {
+      display: none; /* shown as display:flex by JS */
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.75);
+      z-index: 100;
+      align-items: center; justify-content: center;
+    }
+    #chart-modal-dialog {
+      background: #1a1a2e;
+      border: 1px solid #2a2a4e;
+      border-radius: 8px;
+      width: 90vw; max-width: 1100px; height: 90vh;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .chart-modal-header {
+      display: flex; align-items: center; gap: 1rem;
+      padding: 1rem 1.25rem; border-bottom: 1px solid #2a2a4e;
+    }
+    .chart-modal-header h2 { font-size: 1.1rem; color: #ccc; margin: 0; margin-right: auto; }
+    .chart-modal-close {
+      background: none; border: none; color: #888; font-size: 1.4rem;
+      cursor: pointer; line-height: 1; padding: 0;
+    }
+    .chart-modal-close:hover { color: #ffd100; }
+    .chart-modal-body { flex: 1; overflow-y: auto; padding: 1.25rem; min-height: 0; }
+    .chart-canvas-wrap { width: 100%; }
   </style>
 </head>
 <body>
@@ -159,19 +194,23 @@
 
   <div class="charts">
     <div class="chart-card">
-      <h2>Time by Class</h2>
+      <div class="chart-card-head"><h2>Time by Class</h2>
+        <button type="button" class="chart-expand" data-chart="class" aria-label="Expand Time by Class chart">⤢</button></div>
       <canvas id="classChart"></canvas>
     </div>
     <div class="chart-card">
-      <h2>Time by Server</h2>
+      <div class="chart-card-head"><h2>Time by Server</h2>
+        <button type="button" class="chart-expand" data-chart="server" aria-label="Expand Time by Server chart">⤢</button></div>
       <canvas id="serverChart"></canvas>
     </div>
     <div class="chart-card">
-      <h2>Time by Race</h2>
+      <div class="chart-card-head"><h2>Time by Race</h2>
+        <button type="button" class="chart-expand" data-chart="race" aria-label="Expand Time by Race chart">⤢</button></div>
       <canvas id="raceChart"></canvas>
     </div>
     <div class="chart-card">
-      <h2>Time by Faction</h2>
+      <div class="chart-card-head"><h2>Time by Faction</h2>
+        <button type="button" class="chart-expand" data-chart="faction" aria-label="Expand Time by Faction chart">⤢</button></div>
       <canvas id="factionChart"></canvas>
     </div>
   </div>
@@ -201,6 +240,18 @@
 
 <div id="modal-backdrop" aria-hidden="true">
   <div id="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-char-name"></div>
+</div>
+
+<div id="chart-modal-backdrop" aria-hidden="true">
+  <div id="chart-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="chart-modal-title">
+    <div class="chart-modal-header">
+      <h2 id="chart-modal-title"></h2>
+      <button type="button" class="chart-modal-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="chart-modal-body">
+      <div class="chart-canvas-wrap"><canvas id="modalChart"></canvas></div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -409,6 +460,9 @@ let serverChart = null;
 let raceChart = null;
 let factionChart = null;
 const chartDescriptors = {};
+let modalChart = null;
+let _chartModalTrigger = null;
+let _activeChartId = null;
 
 async function refresh() {
   all = await (await fetch('/api/characters')).json();
@@ -437,9 +491,21 @@ async function init() {
   document.getElementById('modal-backdrop').addEventListener('click', e => {
     if (e.target === document.getElementById('modal-backdrop')) hideModal();
   });
+
+  document.querySelectorAll('.chart-expand').forEach(btn => {
+    btn.addEventListener('click', () => { _chartModalTrigger = btn; openChartModal(btn.dataset.chart); });
+  });
+  document.querySelector('.chart-modal-close').addEventListener('click', closeChartModal);
+  document.getElementById('chart-modal-backdrop').addEventListener('click', e => {
+    if (e.target === document.getElementById('chart-modal-backdrop')) closeChartModal();
+  });
 }
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape') hideModal(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('chart-modal-backdrop').style.display === 'flex') closeChartModal();
+  else hideModal();
+});
 
 document.getElementById('tbody').addEventListener('click', e => {
   if (e.target.closest('a')) return;
@@ -544,6 +610,48 @@ function renderCharts() {
   serverChart = renderSmallChart(serverChart, chartDescriptors.server);
   raceChart = renderSmallChart(raceChart, chartDescriptors.race);
   factionChart = renderSmallChart(factionChart, chartDescriptors.faction);
+}
+
+function renderModalChart(descriptor) {
+  const wrap = document.querySelector('.chart-canvas-wrap');
+  wrap.style.height = (descriptor.entries.length * 28 + 60) + 'px';
+  if (modalChart) modalChart.destroy();
+  const opts = chartOpts();
+  opts.maintainAspectRatio = false;
+  opts.scales.y.ticks.autoSkip = false;
+  modalChart = new Chart(document.getElementById('modalChart'), {
+    type: 'bar',
+    data: {
+      labels: descriptor.entries.map(e => e.label),
+      datasets: [{
+        data: descriptor.entries.map(e => e.seconds / 3600),
+        backgroundColor: descriptor.entries.map(e => e.color),
+        borderWidth: 0, borderRadius: 3,
+      }],
+    },
+    options: opts,
+  });
+}
+
+function openChartModal(id) {
+  const descriptor = chartDescriptors[id];
+  if (!descriptor) return;
+  _activeChartId = id;
+  document.getElementById('chart-modal-title').textContent = descriptor.title;
+  renderModalChart(descriptor);
+  const backdrop = document.getElementById('chart-modal-backdrop');
+  backdrop.style.display = 'flex';
+  backdrop.setAttribute('aria-hidden', 'false');
+  document.querySelector('.chart-modal-close').focus();
+}
+
+function closeChartModal() {
+  const backdrop = document.getElementById('chart-modal-backdrop');
+  backdrop.style.display = 'none';
+  backdrop.setAttribute('aria-hidden', 'true');
+  if (modalChart) { modalChart.destroy(); modalChart = null; }
+  _activeChartId = null;
+  if (_chartModalTrigger) { _chartModalTrigger.focus(); _chartModalTrigger = null; }
 }
 
 function renderTable() {
