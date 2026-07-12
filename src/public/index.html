@@ -408,14 +408,12 @@ let classChart = null;
 let serverChart = null;
 let raceChart = null;
 let factionChart = null;
+const chartDescriptors = {};
 
 async function refresh() {
   all = await (await fetch('/api/characters')).json();
   renderSummary();
-  renderClassChart();
-  renderServerChart();
-  renderRaceChart();
-  renderFactionChart();
+  renderCharts();
   renderTable();
 }
 
@@ -506,19 +504,30 @@ const chartOpts = (axis) => ({
   },
 });
 
-function renderClassChart() {
-  const byClass = {};
-  all.forEach(c => byClass[c.class] = (byClass[c.class] || 0) + c.time_played);
-  const sorted = Object.entries(byClass).sort((a, b) => b[1] - a[1]);
+function buildDescriptor(id, title, keyFn, labelFn, colorFn) {
+  const groups = {};
+  all.forEach(c => {
+    const key = keyFn(c);
+    if (key == null || key === '') return;
+    (groups[key] ??= { time: 0, count: 0 });
+    groups[key].time += c.time_played;
+    groups[key].count += 1;
+  });
+  const entries = Object.entries(groups)
+    .map(([key, g]) => ({ label: labelFn(key), seconds: g.time, count: g.count, color: colorFn(key) }))
+    .sort((a, b) => b.seconds - a.seconds);
+  return { id, title, entries };
+}
 
-  if (classChart) classChart.destroy();
-  classChart = new Chart(document.getElementById('classChart'), {
+function renderSmallChart(existing, descriptor) {
+  if (existing) existing.destroy();
+  return new Chart(document.getElementById(descriptor.id + 'Chart'), {
     type: 'bar',
     data: {
-      labels: sorted.map(([c]) => CLASS_NAMES[c] || c),
+      labels: descriptor.entries.map(e => e.label),
       datasets: [{
-        data: sorted.map(([, t]) => t / 3600),
-        backgroundColor: sorted.map(([c]) => CLASS_COLORS[c] || '#666'),
+        data: descriptor.entries.map(e => e.seconds / 3600),
+        backgroundColor: descriptor.entries.map(e => e.color),
         borderWidth: 0, borderRadius: 3,
       }],
     },
@@ -526,64 +535,15 @@ function renderClassChart() {
   });
 }
 
-function renderServerChart() {
-  const byServer = {};
-  all.forEach(c => byServer[c.server] = (byServer[c.server] || 0) + c.time_played);
-  const sorted = Object.entries(byServer).sort((a, b) => b[1] - a[1]);
-
-  if (serverChart) serverChart.destroy();
-  serverChart = new Chart(document.getElementById('serverChart'), {
-    type: 'bar',
-    data: {
-      labels: sorted.map(([s]) => s),
-      datasets: [{
-        data: sorted.map(([, t]) => t / 3600),
-        backgroundColor: '#ffd100',
-        borderWidth: 0, borderRadius: 3,
-      }],
-    },
-    options: chartOpts(),
-  });
-}
-
-function renderRaceChart() {
-  const byRace = {};
-  all.forEach(c => { if (c.race) byRace[c.race] = (byRace[c.race] || 0) + c.time_played; });
-  const sorted = Object.entries(byRace).sort((a, b) => b[1] - a[1]);
-
-  if (raceChart) raceChart.destroy();
-  raceChart = new Chart(document.getElementById('raceChart'), {
-    type: 'bar',
-    data: {
-      labels: sorted.map(([r]) => r),
-      datasets: [{
-        data: sorted.map(([, t]) => t / 3600),
-        backgroundColor: sorted.map(([r]) => RACE_COLORS[r] || '#888'),
-        borderWidth: 0, borderRadius: 3,
-      }],
-    },
-    options: chartOpts(),
-  });
-}
-
-function renderFactionChart() {
-  const byFaction = {};
-  all.forEach(c => { if (c.faction) byFaction[c.faction] = (byFaction[c.faction] || 0) + c.time_played; });
-  const sorted = Object.entries(byFaction).sort((a, b) => b[1] - a[1]);
-
-  if (factionChart) factionChart.destroy();
-  factionChart = new Chart(document.getElementById('factionChart'), {
-    type: 'bar',
-    data: {
-      labels: sorted.map(([f]) => f),
-      datasets: [{
-        data: sorted.map(([, t]) => t / 3600),
-        backgroundColor: sorted.map(([f]) => FACTION_COLORS[f] || '#888'),
-        borderWidth: 0, borderRadius: 3,
-      }],
-    },
-    options: chartOpts(),
-  });
+function renderCharts() {
+  chartDescriptors.class = buildDescriptor('class', 'Time by Class', c => c.class, k => CLASS_NAMES[k] || k, k => CLASS_COLORS[k] || '#666');
+  chartDescriptors.server = buildDescriptor('server', 'Time by Server', c => c.server, k => k, () => '#ffd100');
+  chartDescriptors.race = buildDescriptor('race', 'Time by Race', c => c.race, k => k, k => RACE_COLORS[k] || '#888');
+  chartDescriptors.faction = buildDescriptor('faction', 'Time by Faction', c => c.faction, k => k, k => FACTION_COLORS[k] || '#888');
+  classChart = renderSmallChart(classChart, chartDescriptors.class);
+  serverChart = renderSmallChart(serverChart, chartDescriptors.server);
+  raceChart = renderSmallChart(raceChart, chartDescriptors.race);
+  factionChart = renderSmallChart(factionChart, chartDescriptors.faction);
 }
 
 function renderTable() {
