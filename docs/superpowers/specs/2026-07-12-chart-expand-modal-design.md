@@ -82,6 +82,8 @@ A table built from `descriptor.entries` (already sorted by time descending), sty
 
 `totalSeconds` is the sum of `entries[].seconds` for that chart. The swatch reuses the existing `.class-dot` style.
 
+Columns are click-to-sort, mirroring the main character table: clicking a header sorts by that column and toggles direction on repeat clicks (numeric columns default to descending, Name to ascending), with a `▲`/`▼` indicator. Share sorts identically to Time Played (it is time ÷ total). The sort resets to Time Played descending each time the modal opens, so the table initially matches the chart order; a live refresh preserves the current sort.
+
 ## Live refresh
 
 Charts live-update over the websocket via `refresh()`. Since there's no shared reactive store, `refresh()` will, after rebuilding the descriptors, re-render the currently open modal (if any) from the updated descriptor for its id — recreating the modal chart and rebuilding the table so an open modal stays in sync with an import that lands while it's open.
@@ -89,5 +91,5 @@ Charts live-update over the websocket via `refresh()`. Since there's no shared r
 ## Out of scope
 
 - Inline value labels on bars (considered; dropped to avoid a custom plugin / extra dependency).
-- Sorting/filtering controls inside the modal table (it's fixed-sorted by time descending, matching the chart).
+- Filtering/search controls inside the modal table (the table is sortable but not filterable).
 - Any change to the in-page charts' appearance or the existing character-detail modal.
