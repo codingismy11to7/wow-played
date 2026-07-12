@@ -483,6 +483,15 @@ async function refresh() {
   renderSummary();
   renderCharts();
   renderTable();
+
+  if (_activeChartId && document.getElementById('chart-modal-backdrop').style.display === 'flex') {
+    const descriptor = chartDescriptors[_activeChartId];
+    if (descriptor) {
+      document.getElementById('chart-modal-title').textContent = descriptor.title;
+      renderModalChart(descriptor);
+      renderModalTable(descriptor);
+    }
+  }
 }
 
 async function init() {
