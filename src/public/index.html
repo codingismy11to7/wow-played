@@ -175,7 +175,16 @@
       display: flex; align-items: center; gap: 1rem;
       padding: 1rem 1.25rem; border-bottom: 1px solid #2a2a4e;
     }
-    .chart-modal-header h2 { font-size: 1.1rem; color: #ccc; margin: 0; margin-right: auto; }
+    .chart-modal-header h2 { font-size: 1.1rem; color: #ccc; margin: 0; }
+    .chart-modal-tabs { display: flex; gap: 0.5rem; margin-left: auto; }
+    .chart-tab {
+      background: #0a0a1a; border: 1px solid #2a2a4e; color: #aaa;
+      padding: 0.4rem 0.9rem; border-radius: 4px; cursor: pointer; font-size: 0.85rem;
+    }
+    .chart-tab:hover { color: #ffd100; }
+    .chart-tab.active { color: #0a0a1a; background: #ffd100; border-color: #ffd100; }
+    .chart-panel { display: none; }
+    .chart-panel.active { display: block; }
     .chart-modal-close {
       background: none; border: none; color: #888; font-size: 1.4rem;
       cursor: pointer; line-height: 1; padding: 0;
@@ -246,10 +255,15 @@
   <div id="chart-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="chart-modal-title">
     <div class="chart-modal-header">
       <h2 id="chart-modal-title"></h2>
+      <div class="chart-modal-tabs">
+        <button type="button" class="chart-tab" data-tab="chart">Chart</button>
+        <button type="button" class="chart-tab" data-tab="table">Table</button>
+      </div>
       <button type="button" class="chart-modal-close" aria-label="Close">&times;</button>
     </div>
     <div class="chart-modal-body">
-      <div class="chart-canvas-wrap"><canvas id="modalChart"></canvas></div>
+      <div class="chart-panel" data-panel="chart"><div class="chart-canvas-wrap"><canvas id="modalChart"></canvas></div></div>
+      <div class="chart-panel" data-panel="table"></div>
     </div>
   </div>
 </div>
@@ -499,6 +513,17 @@ async function init() {
   document.getElementById('chart-modal-backdrop').addEventListener('click', e => {
     if (e.target === document.getElementById('chart-modal-backdrop')) closeChartModal();
   });
+  document.querySelectorAll('.chart-tab').forEach(btn => {
+    btn.addEventListener('click', () => setChartTab(btn.dataset.tab));
+  });
+  document.querySelector('.chart-panel[data-panel="table"]').addEventListener('click', e => {
+    const th = e.target.closest('th[data-msort]');
+    if (!th || !_activeChartId) return;
+    const key = th.dataset.msort;
+    if (_modalSort.key === key) _modalSort.desc = !_modalSort.desc;
+    else _modalSort = { key, desc: key !== 'label' };
+    renderModalTable(chartDescriptors[_activeChartId]);
+  });
 }
 
 document.addEventListener('keydown', e => {
@@ -633,12 +658,58 @@ function renderModalChart(descriptor) {
   });
 }
 
+function setChartTab(tab) {
+  document.querySelectorAll('.chart-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.chart-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === tab));
+}
+
+let _modalSort = { key: 'seconds', desc: true };
+
+const MODAL_COLS = [
+  { key: 'label', label: 'Name', num: false },
+  { key: 'seconds', label: 'Time Played', num: true },
+  { key: 'share', label: 'Share', num: true },
+  { key: 'count', label: '# Chars', num: true },
+];
+
+function renderModalTable(descriptor) {
+  const total = descriptor.entries.reduce((s, e) => s + e.seconds, 0);
+  const val = (e, key) => key === 'label' ? e.label.toLowerCase() : key === 'share' ? e.seconds : e[key];
+  const sorted = [...descriptor.entries].sort((a, b) => {
+    const av = val(a, _modalSort.key), bv = val(b, _modalSort.key);
+    if (av < bv) return _modalSort.desc ? 1 : -1;
+    if (av > bv) return _modalSort.desc ? -1 : 1;
+    return 0;
+  });
+  const rows = sorted.map(e => {
+    const share = total > 0 ? (e.seconds / total * 100).toFixed(1) : '0.0';
+    return `<tr>
+      <td><span class="class-dot" style="background:${e.color}"></span>${escapeHtml(e.label)}</td>
+      <td class="time-cell">${fmt(e.seconds)}</td>
+      <td class="time-cell">${share}%</td>
+      <td class="time-cell">${e.count}</td>
+    </tr>`;
+  }).join('');
+  const indicator = key => _modalSort.key === key ? (_modalSort.desc ? ' ▼' : ' ▲') : '';
+  const thead = MODAL_COLS.map(c =>
+    `<th data-msort="${c.key}"${c.num ? ' class="th-num"' : ''}>${c.label}<span class="si">${indicator(c.key)}</span></th>`
+  ).join('');
+  document.querySelector('.chart-panel[data-panel="table"]').innerHTML = `
+    <table>
+      <thead><tr>${thead}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
 function openChartModal(id) {
   const descriptor = chartDescriptors[id];
   if (!descriptor) return;
   _activeChartId = id;
+  _modalSort = { key: 'seconds', desc: true };
   document.getElementById('chart-modal-title').textContent = descriptor.title;
+  setChartTab('chart');
   renderModalChart(descriptor);
+  renderModalTable(descriptor);
   const backdrop = document.getElementById('chart-modal-backdrop');
   backdrop.style.display = 'flex';
   backdrop.setAttribute('aria-hidden', 'false');
