@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "import": "tsx src/import.ts",
+    "demo": "tsx src/create-demo.ts",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "test": "vitest run --exclude '.claude/**'",
