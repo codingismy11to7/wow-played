@@ -479,7 +479,7 @@ let _chartModalTrigger = null;
 let _activeChartId = null;
 
 async function refresh() {
-  all = await (await fetch('/api/characters')).json();
+  all = window.__DEMO_DATA__ ?? await (await fetch('/api/characters')).json();
   renderSummary();
   renderCharts();
   renderTable();
@@ -802,7 +802,7 @@ function connect() {
 }
 
 init();
-connect();
+if (!window.__DEMO_DATA__) connect();
 </script>
 
 </body>
