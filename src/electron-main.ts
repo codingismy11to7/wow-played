@@ -189,10 +189,15 @@ const createTray = () => {
   updateTray()
 }
 
+// Must run before anything accesses app.getPath("userData") — including
+// requestSingleInstanceLock(), which places its lock file there. Electron resolves
+// and caches userData on first access, so setting the name afterward is too late:
+// the path stays ~/.config/Electron instead of ~/.config/wow-played.
+app.setName("wow-played")
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.setName("wow-played")
   app.on("second-instance", () => showWindow())
 
   void app.whenReady().then(async () => {
